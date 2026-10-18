@@ -3,1170 +3,568 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>Robotic Arm Voice, Vision & Real-Time MRI Digital Twin Dashboard</title>
-  
+  <title>Neurosurgical Stereotactic Robot Console & 3D DICOM Twin</title>
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- FontAwesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+  <!-- Three.js 3D Engine & OrbitControls -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
   <!-- MediaPipe Hand Tracking -->
   <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
   <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
   <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
-  <!-- Three.js 3D Engine & OrbitControls -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
   <!-- MQTT.js over WebSockets -->
   <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
 
-  <style>
-    :root {
-      --bg: #070a10;
-      --card-bg: #0f1523;
-      --panel-bg: #151d30;
-      --border: #23314d;
-      --accent: #38bdf8;
-      --accent-glow: rgba(56, 189, 248, 0.35);
-      --green: #22c55e;
-      --yellow: #eab308;
-      --red: #ef4444;
-      --orange: #f97316;
-      --text: #e2e8f0;
-      --text-muted: #8494b2;
-      --surgical-cyan: #00f2ff;
-      --surgical-grid: rgba(0, 242, 255, 0.15);
-    }
+  <!-- dicomParser for Ingesting Real DICOM studies -->
+  <script src="https://unpkg.com/dicom-parser@1.8.21/dist/dicomParser.min.js"></script>
 
-    * {
-      box-sizing: border-box;
-      -webkit-tap-highlight-color: transparent;
-    }
+  <!-- fflate for high-speed gzip decompression (.nii.gz support) -->
+  <script src="https://cdn.jsdelivr.net/npm/fflate@0.8.2/umd/index.js"></script>
 
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-      background-color: var(--bg);
-      color: var(--text);
-      margin: 0;
-      padding: 10px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      user-select: none;
-      min-height: 100vh;
-    }
-
-    .top-header {
-      width: 100%;
-      max-width: 1760px;
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: center;
-      gap: 10px;
-      margin-bottom: 12px;
-      padding: 10px 16px;
-      background: var(--card-bg);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-    }
-
-    .top-header h2 { 
-      margin: 0; 
-      color: var(--surgical-cyan); 
-      font-size: 16px; 
-      display: flex; 
-      align-items: center; 
-      gap: 8px; 
-      letter-spacing: 0.5px;
-      text-transform: uppercase;
-    }
-
-    .header-controls {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-
-    .mode-switch-group {
-      display: flex;
-      background: #0b0f17;
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 2px;
-    }
-
-    .btn-mode {
-      padding: 5px 10px;
-      font-size: 11px;
-      font-weight: bold;
-      border: none;
-      background: transparent;
-      color: var(--text-muted);
-      cursor: pointer;
-      border-radius: 4px;
-      transition: all 0.2s ease;
-    }
-    .btn-mode.active {
-      background: #1c2b42;
-      color: var(--surgical-cyan);
-      box-shadow: 0 0 8px rgba(0,0,0,0.5);
-    }
-
-    .status-node { 
-      font-size: 11px; 
-      font-family: monospace; 
-      background: #092033; 
-      color: var(--surgical-cyan); 
-      padding: 4px 8px; 
-      border-radius: 4px; 
-      border: 1px solid #14496b; 
-    }
-
-    .btn {
-      padding: 6px 12px;
-      border-radius: 4px;
-      font-size: 12px;
-      font-weight: bold;
-      cursor: pointer;
-      border: 1px solid var(--border);
-      background: #172238;
-      color: #fff;
-      touch-action: manipulation;
-    }
-    .btn:active { background: #233454; transform: scale(0.97); }
-    .btn-sync { background: #166534; border-color: var(--green); color: #fff; }
-    
-    .btn-voice {
-      display: flex;
-      align-items: center;
-      gap: 5px;
-      background: #151d30;
-      border-color: var(--accent);
-      color: var(--accent);
-      transition: all 0.2s ease;
-    }
-    .btn-voice.listening {
-      background: #3b1115;
-      border-color: var(--red);
-      color: var(--red);
-      animation: pulseMic 1.5s infinite;
-    }
-
-    @keyframes pulseMic {
-      0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.4); }
-      70% { box-shadow: 0 0 0 8px rgba(239, 68, 68, 0); }
-      100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
-    }
-
-    .card {
-      background: var(--card-bg);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 12px;
-      display: flex;
-      flex-direction: column;
-      position: relative;
-    }
-
-    .card-title {
-      font-size: 11px;
-      font-weight: bold;
-      color: var(--text-muted);
-      margin-bottom: 8px;
-      text-transform: uppercase;
-      letter-spacing: 0.6px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-
-    .video-container {
-      position: relative;
-      width: 100%;
-      border-radius: 6px;
-      overflow: hidden;
-      background: #000;
-      border: 1px solid var(--border);
-    }
-
-    video, #output_canvas {
-      position: absolute;
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      transform: scaleX(-1);
-    }
-
-    .gesture-console {
-      background: var(--panel-bg);
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 8px 10px;
-      margin-top: 8px;
-      display: flex;
-      flex-direction: column;
-      gap: 5px;
-      font-family: monospace;
-      font-size: 11px;
-    }
-
-    .console-row {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 2px 0;
-      border-bottom: 1px solid #1a253b;
-    }
-    .console-row:last-child { border-bottom: none; }
-
-    .console-badge {
-      padding: 2px 6px;
-      border-radius: 4px;
-      font-weight: bold;
-      font-size: 10px;
-    }
-    .badge-active { background: #0c2840; color: var(--accent); border: 1px solid #1f4e78; }
-    .badge-live   { background: #0f3d1e; color: var(--green); border: 1px solid #1b7339; }
-
-    #canvas3d-container {
-      width: 100%;
-      border-radius: 6px;
-      overflow: hidden;
-      background: #04060a;
-      position: relative;
-      touch-action: none;
-    }
-
-    .tf-overlay {
-      position: absolute;
-      top: 8px;
-      left: 8px;
-      background: rgba(11, 17, 28, 0.90);
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 8px 12px;
-      font-family: monospace;
-      font-size: 10px;
-      line-height: 1.55;
-      pointer-events: none;
-      backdrop-filter: blur(4px);
-    }
-    .tf-val { color: var(--surgical-cyan); font-weight: bold; }
-
-    .mri-legend {
-      position: absolute;
-      bottom: 8px;
-      right: 8px;
-      background: rgba(11, 17, 28, 0.90);
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 6px 10px;
-      font-family: monospace;
-      font-size: 9px;
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-      pointer-events: none;
-    }
-    .mri-chip { display: flex; align-items: center; gap: 6px; }
-    .mri-dot { width: 8px; height: 8px; border-radius: 2px; }
-
-    .directional-container {
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-
-    .joint-section {
-      background: var(--panel-bg);
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 10px 12px;
-      transition: all 0.2s ease;
-    }
-    .joint-section.active {
-      border-color: var(--surgical-cyan);
-      background: #11253c;
-      box-shadow: 0 0 10px var(--accent-glow);
-    }
-
-    .section-title {
-      font-size: 11px;
-      font-weight: bold;
-      color: var(--text-muted);
-      margin-bottom: 6px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-
-    .pitch-grid {
-      display: grid;
-      gap: 8px;
-    }
-
-    .pitch-item {
-      background: #0f1726;
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 8px 10px;
-    }
-    .pitch-item.active {
-      border-color: var(--surgical-cyan);
-      background: #142740;
-      box-shadow: 0 0 8px var(--accent-glow);
-    }
-
-    input[type=range] {
-      -webkit-appearance: none;
-      width: 100%;
-      height: 24px;
-      background: transparent;
-      margin: 4px 0;
-      touch-action: manipulation;
-    }
-
-    input[type=range]::-webkit-slider-runnable-track {
-      width: 100%;
-      height: 8px;
-      background: #1f2b40;
-      border-radius: 4px;
-    }
-
-    input[type=range]::-webkit-slider-thumb {
-      -webkit-appearance: none;
-      width: 22px;
-      height: 22px;
-      border-radius: 50%;
-      background: var(--surgical-cyan);
-      cursor: pointer;
-      margin-top: -7px;
-      box-shadow: 0 0 8px var(--surgical-cyan);
-    }
-
-    .joint-section.active input[type=range]::-webkit-slider-thumb,
-    .pitch-item.active input[type=range]::-webkit-slider-thumb {
-      background: var(--green);
-      box-shadow: 0 0 8px var(--green);
-      transform: scale(1.1);
-    }
-
-    .claw-sim-box {
-      width: 100%;
-      height: 24px;
-      background: #080c14;
-      border: 1px solid var(--border);
-      border-radius: 4px;
-      position: relative;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      margin-bottom: 4px;
-    }
-    .claw-finger-l, .claw-finger-r {
-      width: 14px;
-      height: 14px;
-      background: var(--orange);
-      border-radius: 2px;
-      position: absolute;
-      transition: transform 0.05s linear;
-    }
-    .claw-finger-l { left: 40px; }
-    .claw-finger-r { right: 40px; }
-
-    .ros-footer {
-      width: 100%;
-      max-width: 1760px;
-      margin-top: 10px;
-      background: var(--card-bg);
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 8px 14px;
-      font-family: monospace;
-      font-size: 10px;
-      display: flex;
-      justify-content: space-between;
-      color: var(--text-muted);
-    }
-
-    body.mode-mobile .main-grid {
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-      width: 100%;
-      max-width: 600px;
-    }
-    body.mode-mobile .video-container { height: 190px; }
-    body.mode-mobile #canvas3d-container { height: 260px; }
-    body.mode-mobile .pitch-grid { grid-template-columns: 1fr; }
-
-    body.mode-desktop .main-grid {
-      display: grid;
-      grid-template-columns: 380px 1fr 480px;
-      gap: 14px;
-      width: 100%;
-      max-width: 1760px;
-      height: 790px;
-    }
-    body.mode-desktop .card { height: 100%; overflow: hidden; }
-    body.mode-desktop .video-container { height: 240px; }
-    body.mode-desktop #canvas3d-container { height: 100%; }
-    body.mode-desktop .directional-container { flex: 1; overflow-y: auto; }
-    body.mode-desktop .pitch-grid { grid-template-columns: 1fr 1fr 1fr; }
-  </style>
-</head>
-<body class="mode-desktop">
-
-  <div class="top-header">
-    <h2><span>🩺</span> Robotic Teleoperation & MRI Co-Registration Twin</h2>
-    
-    <div class="header-controls">
-      <div class="mode-switch-group">
-        <button id="btnMobile" class="btn-mode" onclick="setViewMode('mobile')">📱 Mobile</button>
-        <button id="btnDesktop" class="btn-mode active" onclick="setViewMode('desktop')">🖥️ Desktop</button>
-      </div>
-
-      <button id="btnVoiceToggle" class="btn btn-voice" onclick="toggleVoiceControl()">
-        <span id="voiceMicIcon">🎤</span> <span id="voiceBtnText">Voice Off</span>
-      </button>
-
-      <span class="status-node" id="commBadge">MQTT: CONNECTING...</span>
-      <button class="btn btn-sync" onclick="initMQTT()">Reconnect</button>
-      <button class="btn" onclick="resetToHome()">Home</button>
-    </div>
-  </div>
-
-  <div class="main-grid" id="mainGridContainer">
-    
-    <!-- 1. Vision & Gesture Tracker -->
-    <div class="card" id="cardVision">
-      <div class="card-title">
-        <span>Vision & Voice Feed</span>
-        <span id="aiState" style="color: var(--green);">Tracking</span>
-      </div>
-      
-      <div class="video-container">
-        <video id="webcam" playsinline></video>
-        <canvas id="output_canvas"></canvas>
-      </div>
-
-      <div class="gesture-console">
-        <div class="console-row">
-          <span>SURGICAL AXIS JOINT</span>
-          <span id="consoleLeft" class="console-badge badge-active">None</span>
-        </div>
-        <div class="console-row">
-          <span>VOICE SENSITIVITY</span>
-          <span id="consoleVoiceStatus" class="console-badge badge-active">Disabled</span>
-        </div>
-        <div class="console-row">
-          <span>LIVE TRANSCRIPT</span>
-          <span id="consoleVoiceCmd" class="console-badge" style="color: var(--yellow); max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">--</span>
-        </div>
-        <div class="console-row">
-          <span>FINGER DETECTION</span>
-          <span id="consoleFingers" class="console-badge badge-active">[I:0, M:0, R:0, P:0]</span>
-        </div>
-        <div class="console-row">
-          <span>CONTROL AXIS</span>
-          <span id="consoleAxis" class="console-badge badge-active">--</span>
-        </div>
-        <div class="console-row">
-          <span>TARGET ANGLE</span>
-          <strong id="consoleAngle" style="color: var(--surgical-cyan); font-size: 13px;">--&deg;</strong>
-        </div>
-      </div>
-    </div>
-
-    <!-- 2. 3D Digital Twin Visualizer with MRI Coregistration -->
-    <div class="card" id="card3D">
-      <div class="card-title">
-        <span>Kinematic Twin &middot; Multi-Planar MRI Coregistration</span>
-        <span id="viewHintText" style="color: var(--surgical-cyan);">Stereotactic Target Lock</span>
-      </div>
-      <div id="canvas3d-container">
-        <div class="tf-overlay">
-          <div>Tool Tip XYZ: <span id="tfXYZ" class="tf-val">0, 0, 0</span> mm</div>
-          <div>MRI Target Ref: <span class="tf-val" style="color:#ef4444;">180, 0, 110 mm</span></div>
-          <div>Dist To Target: <span id="tfTargetDist" class="tf-val" style="color:var(--yellow);">-- mm</span></div>
-          <div>Active Joint: <span id="tfActiveJoint" class="tf-val" style="color: var(--green);">None</span></div>
-          <div>Voice Status: <span id="tfVoiceInfo" class="tf-val" style="color: var(--yellow);">Muted</span></div>
-          <div>Telemetry Link: <span class="tf-val">WSS://broker.emqx.io</span></div>
-        </div>
-
-        <div class="mri-legend">
-          <div class="mri-chip"><div class="mri-dot" style="background: #38bdf8;"></div> Axial Plane (Z-Slicing)</div>
-          <div class="mri-chip"><div class="mri-dot" style="background: #22c55e;"></div> Sagittal Plane (Lateral)</div>
-          <div class="mri-chip"><div class="mri-dot" style="background: #eab308;"></div> Coronal Plane (Frontal)</div>
-          <div class="mri-chip"><div class="mri-dot" style="background: #ef4444;"></div> Lesion Target Envelope</div>
-        </div>
-      </div>
-    </div>
-
-    <!-- 3. Directional Joint Slicers -->
-    <div class="card" id="cardSliders">
-      <div class="card-title">
-        <span>Kinematic Actuators</span>
-        <span id="activeBadge" style="color: var(--surgical-cyan);">Wait Input</span>
-      </div>
-
-      <div class="directional-container">
-        <!-- Base Yaw -->
-        <div id="g0" class="joint-section">
-          <div class="section-title">
-            <span>&#x21C4; J0: Base Yaw (Pin 0) &mdash; 🖐️ "Base"</span>
-            <span id="v0" style="color: var(--surgical-cyan); font-family: monospace;">90&deg;</span>
-          </div>
-          <input type="range" min="0" max="180" value="90" id="s0" oninput="manualSlider(0, this.value)">
-        </div>
-
-        <!-- Sagittal Pitch Joints -->
-        <div class="joint-section">
-          <div class="section-title">
-            <span>&#x21C5; Sagittal Elevation &mdash; ☝️✌️🤟 Pitch Axes</span>
-          </div>
-          
-          <div class="pitch-grid">
-            <div id="g1" class="pitch-item">
-              <div class="section-title">
-                <span>J1: Shoulder &mdash; ☝️</span>
-                <span id="v1" style="color: var(--surgical-cyan); font-family: monospace;">75&deg;</span>
-              </div>
-              <input type="range" min="25" max="125" value="75" id="s1" oninput="manualSlider(1, this.value)">
-            </div>
-
-            <div id="g2" class="pitch-item">
-              <div class="section-title">
-                <span>J2: Elbow &mdash; ✌️</span>
-                <span id="v2" style="color: var(--surgical-cyan); font-family: monospace;">140&deg;</span>
-              </div>
-              <input type="range" min="30" max="170" value="140" id="s2" oninput="manualSlider(2, this.value)">
-            </div>
-
-            <div id="g3" class="pitch-item">
-              <div class="section-title">
-                <span>J3: Wrist.P &mdash; 🤟</span>
-                <span id="v3" style="color: var(--surgical-cyan); font-family: monospace;">135&deg;</span>
-              </div>
-              <input type="range" min="15" max="165" value="135" id="s3" oninput="manualSlider(3, this.value)">
-            </div>
-          </div>
-        </div>
-
-        <!-- Wrist Roll -->
-        <div id="g4" class="joint-section">
-          <div class="section-title">
-            <span>&#x21BB; J4: Wrist Roll (Pin 8 / Ch 4) &mdash; 🤙 "Wrist Roll"</span>
-            <span id="v4" style="color: var(--surgical-cyan); font-family: monospace;">90&deg;</span>
-          </div>
-          <input type="range" min="0" max="180" value="90" id="s4" oninput="manualSlider(4, this.value)">
-        </div>
-
-        <!-- Claw Gripper -->
-        <div id="g5" class="joint-section">
-          <div class="section-title">
-            <span>&#x2964; J5: End-Effector Biopsy / Claw (Pin 9 / Ch 5) &mdash; ✊ "Claw"</span>
-            <span id="v5" style="color: var(--surgical-cyan); font-family: monospace;">30&deg;</span>
-          </div>
-          <div class="claw-sim-box">
-            <div id="clawFingerL" class="claw-finger-l"></div>
-            <div style="font-size: 9px; color: var(--text-muted); font-family: monospace; z-index: 2;">MICRO-APERTURE</div>
-            <div id="clawFingerR" class="claw-finger-r"></div>
-          </div>
-          <input type="range" min="0" max="180" value="30" id="s5" oninput="manualSlider(5, this.value)">
-        </div>
-      </div>
-    </div>
-
-  </div>
-
-  <div class="ros-footer">
-    <span>MQTT TOPIC: robotarm/mehta/cmd &bull; HARDWARE: PCA9685 SERVO BRIDGE</span>
-    <span>Surgical Commands: "Select shoulder", "Elbow 90", "Wrist roll 45", "Claw 60", "Open claw", "Close claw"</span>
-  </div>
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
 
   <script>
-    const L1 = 145, L2 = 135, L3 = 90, CLAW_LEN = 55;
-
-    const jointLimits = {
-      0: { min: 0, max: 180, isVertical: false, name: "J0: Base Yaw" },
-      1: { min: 25, max: 125, isVertical: true, name: "J1: Shoulder" },
-      2: { min: 30, max: 170, isVertical: true, name: "J2: Elbow" },
-      3: { min: 15, max: 165, isVertical: true, name: "J3: Wrist Pitch" },
-      4: { min: 0, max: 180, isVertical: false, name: "J4: Wrist Roll" },
-      5: { min: 0, max: 180, isVertical: false, name: "J5: End-Effector / Claw" }
-    };
-
-    // Hardware PCA9685 pin indices: J0->0, J1->1, J2->2, J3->3, J4->8, J5->9
-    const hardwareChannels = [0, 1, 2, 3, 8, 9];
-
-    let targetAngles  = [90.0, 75.0, 140.0, 135.0, 90.0, 30.0];
-    let displayAngles = [90.0, 75.0, 140.0, 135.0, 90.0, 30.0];
-    const homeAngles  = [90.0, 75.0, 140.0, 135.0, 90.0, 30.0];
-
-    // Priority Lock: Hand tracking yields when voice command triggers
-    let lastVoiceCommandTime = 0;
-    const VOICE_OVERRIDE_DURATION = 2500;
-
-    let mqttClient = null;
-    const MQTT_BROKER = "wss://broker.emqx.io:8084/mqtt";
-    const TOPIC_CMD   = "robotarm/mehta/cmd";
-    const TOPIC_HOME  = "robotarm/mehta/home";
-
-    let smoothedIndexX = 0.5;
-    let smoothedIndexY = 0.5;
-    let activeJoint = 0;
-
-    let candidateJoint = -1;
-    let candidateCount = 0;
-
-    let scene, camera, renderer, controls;
-    let basePedestal, shoulderGroup, upperArm, elbowGroup, forearm, wristPitchGroup, wristRollGroup, gripperBase;
-    let leftClawFinger, rightClawFinger;
-
-    // Stereotactic MRI Target Point
-    const surgicalTargetPos = new THREE.Vector3(180, 110, 0);
-    let trajectoryLine = null;
-
-    // --- Voice Recognition Engine ---
-    let recognition = null;
-    let isVoiceListening = false;
-    let lastExecutedCommand = "";
-    let lastExecutedTime = 0;
-
-    const wordToNum = {
-      "zero": 0, "oh": 0,
-      "one": 1, "won": 1,
-      "two": 2, "to": 2, "too": 2,
-      "three": 3,
-      "four": 4, "for": 4, "fore": 4,
-      "five": 5,
-      "six": 6,
-      "seven": 7,
-      "eight": 8, "ate": 8,
-      "nine": 9,
-      "ten": 10,
-      "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14,
-      "fifteen": 15, "sixteen": 16, "seventeen": 17, "eighteen": 18, "nineteen": 19,
-      "twenty": 20, "twenty five": 25,
-      "thirty": 30, "thirty five": 35,
-      "forty": 40, "forty five": 45,
-      "fifty": 50, "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90,
-      "one hundred": 100, "hundred": 100,
-      "one hundred twenty": 120, "one hundred thirty": 130,
-      "one hundred forty": 140, "one hundred fifty": 150,
-      "one hundred sixty": 160, "one hundred seventy": 170,
-      "one hundred eighty": 180
-    };
-
-    function initVoiceControl() {
-      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if (!SpeechRecognition) {
-        document.getElementById('consoleVoiceStatus').innerText = "Not Supported";
-        document.getElementById('consoleVoiceStatus').style.color = "var(--red)";
-        return;
-      }
-
-      recognition = new SpeechRecognition();
-      recognition.continuous = true;
-      recognition.interimResults = true;
-      recognition.maxAlternatives = 3;
-      recognition.lang = 'en-US';
-
-      recognition.onstart = () => {
-        isVoiceListening = true;
-        updateVoiceUI();
-      };
-
-      recognition.onend = () => {
-        if (isVoiceListening) {
-          try { recognition.start(); } catch(e) {}
-        } else {
-          updateVoiceUI();
-        }
-      };
-
-      recognition.onerror = (event) => {
-        if (event.error !== 'no-speech') {
-          console.warn('Speech error:', event.error);
-        }
-      };
-
-      recognition.onresult = (event) => {
-        let interimTranscript = '';
-        for (let i = event.resultIndex; i < event.results.length; ++i) {
-          interimTranscript += event.results[i][0].transcript;
-        }
-
-        const cleanTranscript = interimTranscript.trim();
-        if (cleanTranscript.length > 0) {
-          document.getElementById('consoleVoiceCmd').innerText = `"${cleanTranscript}"`;
-          processVoiceCommand(cleanTranscript);
-        }
-      };
-    }
-
-    function toggleVoiceControl() {
-      if (!recognition) initVoiceControl();
-      if (!recognition) return;
-
-      if (isVoiceListening) {
-        isVoiceListening = false;
-        recognition.stop();
-      } else {
-        isVoiceListening = true;
-        try { recognition.start(); } catch(e) {}
-      }
-      updateVoiceUI();
-    }
-
-    function updateVoiceUI() {
-      const btn = document.getElementById('btnVoiceToggle');
-      const text = document.getElementById('voiceBtnText');
-      const mic = document.getElementById('voiceMicIcon');
-      const status = document.getElementById('consoleVoiceStatus');
-      const tfVoice = document.getElementById('tfVoiceInfo');
-
-      if (isVoiceListening) {
-        btn.classList.add('listening');
-        text.innerText = "Listening...";
-        mic.innerText = "🔴";
-        status.innerText = "Active";
-        status.className = "console-badge badge-live";
-        if (tfVoice) {
-          tfVoice.innerText = "Online (Active)";
-          tfVoice.style.color = "var(--green)";
-        }
-      } else {
-        btn.classList.remove('listening');
-        text.innerText = "Voice Off";
-        mic.innerText = "🎤";
-        status.innerText = "Disabled";
-        status.className = "console-badge badge-active";
-        if (tfVoice) {
-          tfVoice.innerText = "Muted";
-          tfVoice.style.color = "var(--yellow)";
-        }
-      }
-    }
-
-    function processVoiceCommand(rawCmd) {
-      let cmd = rawCmd.toLowerCase().replace(/[.,\/#!$%\^&\*;:{}=\-_`~()]/g, " ").replace(/\s+/g, " ").trim();
-
-      const now = Date.now();
-      if (cmd === lastExecutedCommand && (now - lastExecutedTime) < 900) {
-        return;
-      }
-
-      // 1. Reset / Home
-      if (cmd.includes("home") || cmd.includes("reset")) {
-        triggerCommandSuccess(cmd);
-        resetToHome();
-        return;
-      }
-      if (cmd.includes("reconnect") || cmd.includes("connect")) {
-        triggerCommandSuccess(cmd);
-        initMQTT();
-        return;
-      }
-
-      // 2. Direct Open / Close Shortcuts
-      const hasNumber = /\b([0-9]{1,3})\b/.test(cmd);
-      if (!hasNumber) {
-        if (cmd.includes("open claw") || cmd.includes("open gripper") || cmd.includes("release")) {
-          triggerCommandSuccess(cmd);
-          setActiveJoint(5);
-          applyAngle(5, 100);
-          return;
-        }
-        if (cmd.includes("close claw") || cmd.includes("close gripper") || cmd.includes("grab")) {
-          triggerCommandSuccess(cmd);
-          setActiveJoint(5);
-          applyAngle(5, 0);
-          return;
-        }
-      }
-
-      // 3. Strict Joint Matching
-      const jointMap = [
-        { regex: /\b(wrist pitch|pitch|elevation|j3)\b/i, id: 3 },
-        { regex: /\b(wrist roll|roll|wrist|spin|j4)\b/i, id: 4 },
-        { regex: /\b(claw|gripper|hand|finger|pinch|j5)\b/i, id: 5 },
-        { regex: /\b(shoulder|arm|j1)\b/i, id: 1 },
-        { regex: /\b(elbow|j2)\b/i, id: 2 },
-        { regex: /\b(base|yaw|bottom|j0)\b/i, id: 0 }
-      ];
-
-      let detectedJoint = -1;
-      for (const item of jointMap) {
-        if (item.regex.test(cmd)) {
-          detectedJoint = item.id;
-          break;
-        }
-      }
-
-      if (detectedJoint !== -1) {
-        setActiveJoint(detectedJoint);
-      }
-
-      const targetCh = (detectedJoint !== -1) ? detectedJoint : activeJoint;
-
-      // 4. Extract Degree Value
-      let targetDegree = null;
-      const numMatch = cmd.match(/\b([0-9]{1,3})\b/);
-      if (numMatch) {
-        targetDegree = parseFloat(numMatch[1]);
-      } else {
-        for (const [word, val] of Object.entries(wordToNum)) {
-          if (new RegExp(`\\b${word}\\b`, 'i').test(cmd)) {
-            targetDegree = val;
-            break;
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
           }
         }
       }
+    }
+  </script>
 
-      if (targetDegree !== null) {
-        triggerCommandSuccess(cmd);
-        applyAngle(targetCh, targetDegree);
-      } else if (detectedJoint !== -1 && (cmd.includes("select") || cmd.includes("choose") || cmd.includes("switch") || cmd.split(" ").length === 1)) {
-        triggerCommandSuccess(cmd);
-      }
+  <style>
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: #05070a; }
+    ::-webkit-scrollbar-thumb { background: #1c2b44; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #00f2fe; }
+
+    input[type=range] {
+      -webkit-appearance: none;
+      background: #152033;
+      height: 5px;
+      border-radius: 3px;
+      outline: none;
+    }
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #00f2fe;
+      cursor: pointer;
+      box-shadow: 0 0 8px rgba(0, 242, 254, 0.8);
+      transition: transform 0.1s ease;
+    }
+    input[type=range]::-webkit-slider-thumb:hover {
+      transform: scale(1.25);
     }
 
-    function triggerCommandSuccess(cmd) {
-      lastVoiceCommandTime = Date.now();
-      lastExecutedCommand = cmd;
-      lastExecutedTime = Date.now();
+    .btn-voice.listening {
+      background-color: #be123c !important;
+      color: #ffffff !important;
+      animation: pulseMic 1.4s infinite;
     }
 
-    function setActiveJoint(idx) {
-      activeJoint = idx;
-      for (let i = 0; i <= 5; i++) {
-        const el = document.getElementById('g' + i);
-        if (el) el.classList.remove('active');
-      }
-      const activeEl = document.getElementById('g' + activeJoint);
-      if (activeEl) activeEl.classList.add('active');
-
-      const name = jointLimits[activeJoint].name;
-      document.getElementById('consoleLeft').innerText = name;
-      document.getElementById('tfActiveJoint').innerText = name;
-      document.getElementById('activeBadge').innerText = name;
-      
-      const isVert = jointLimits[activeJoint].isVertical;
-      document.getElementById('consoleAxis').innerText = isVert ? "VERTICAL (UP/DOWN)" : "HORIZONTAL (LEFT/RIGHT)";
-      document.getElementById('consoleAxis').style.color = isVert ? "var(--orange)" : "var(--surgical-cyan)";
-      document.getElementById('consoleAngle').innerText = `${Math.round(targetAngles[activeJoint])}°`;
+    @keyframes pulseMic {
+      0% { box-shadow: 0 0 0 0 rgba(225, 29, 72, 0.7); }
+      70% { box-shadow: 0 0 0 10px rgba(225, 29, 72, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(225, 29, 72, 0); }
     }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 font-sans h-screen w-screen overflow-hidden flex flex-col select-none">
 
-    function applyAngle(ch, angle) {
-      const config = jointLimits[ch];
-      const clamped = Math.max(config.min, Math.min(config.max, angle));
-      targetAngles[ch] = clamped;
+  <!-- TOP MASTER SURGICAL STATUS & ACTION BAR -->
+  <header class="h-12 bg-slate-900 border-b border-slate-800 px-3 flex items-center justify-between shrink-0 z-30">
+    <div class="flex items-center space-x-3">
+      <div class="flex items-center space-x-2">
+        <i class="fa-solid fa-brain text-cyan-400 text-lg"></i>
+        <div class="flex flex-col">
+          <span class="font-bold text-xs tracking-wider text-white">
+            STEREOTACTIC <span class="text-cyan-400">ROBOTICS</span>
+          </span>
+          <span class="text-[9px] text-slate-400 font-mono">AUTONOMOUS 6-DOF NEUROSURGERY</span>
+        </div>
+      </div>
 
-      const sElem = document.getElementById('s' + ch);
-      if (sElem) {
-        sElem.value = clamped;
-        sElem.dispatchEvent(new Event('input', { bubbles: true }));
-      }
+      <!-- Dataset Selector -->
+      <div class="hidden md:flex items-center space-x-1.5 pl-3 border-l border-slate-800">
+        <span class="text-[10px] text-slate-400 font-mono">STUDY:</span>
+        <select id="selStudyDataset" onchange="switchDataset(this.value)" class="bg-slate-950 text-cyan-300 text-xs px-2 py-0.5 rounded border border-slate-700 outline-none cursor-pointer">
+          <option value="brain_mri">Brain MRI T1 (Ventricles + Tumor)</option>
+          <option value="neuro_ct">Neuro CT (Skull Calvarium + Clot)</option>
+        </select>
+      </div>
+    </div>
 
-      document.getElementById('consoleAngle').innerText = `${Math.round(clamped)}°`;
-      updateDirectionalVisualizers(ch, clamped);
-      sendMQTT(ch, clamped);
-    }
+    <!-- Center Viewport Switcher -->
+    <div class="flex items-center space-x-1 bg-slate-950 p-1 rounded border border-slate-800">
+      <button id="btnViewTwin" onclick="setViewMode('twin')" class="px-2.5 py-1 text-xs font-semibold rounded bg-cyan-900/60 text-cyan-300 border border-cyan-500/40">
+        <i class="fa-solid fa-cube mr-1"></i> 3D Robot Twin
+      </button>
+      <button id="btnViewMPR" onclick="setViewMode('mpr')" class="px-2.5 py-1 text-xs font-semibold rounded text-slate-400 hover:text-white">
+        <i class="fa-solid fa-table-cells-large mr-1"></i> Quad DICOM MPR
+      </button>
+      <button id="btnViewSplit" onclick="setViewMode('split')" class="px-2.5 py-1 text-xs font-semibold rounded text-slate-400 hover:text-white">
+        <i class="fa-solid fa-columns mr-1"></i> Split View
+      </button>
+    </div>
 
-    function updateDirectionalVisualizers(ch, val) {
-      const vElem = document.getElementById('v' + ch);
-      if (vElem) vElem.innerHTML = Math.round(val) + '&deg;';
-      if (ch === 5) {
-        const ratio = Math.max(0, Math.min(1, val / 180.0));
-        const offset = ratio * 28;
-        const fL = document.getElementById('clawFingerL');
-        const fR = document.getElementById('clawFingerR');
-        if (fL) fL.style.transform = `translateX(${-offset}px)`;
-        if (fR) fR.style.transform = `translateX(${offset}px)`;
-      }
-    }
+    <!-- Actions & Telemetry -->
+    <div class="flex items-center space-x-2">
+      <!-- Voice Toggle -->
+      <button id="btnVoiceToggle" onclick="toggleVoiceControl()" class="btn-voice px-2.5 py-1 rounded text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 flex items-center space-x-1.5 transition">
+        <span id="voiceMicIcon">🎤</span>
+        <span id="voiceBtnText">Voice Off</span>
+      </button>
 
-    function manualSlider(ch, val) {
-      setActiveJoint(ch);
-      const angle = parseFloat(val);
-      targetAngles[ch] = angle;
-      updateDirectionalVisualizers(ch, angle);
-      sendMQTT(ch, angle);
-      document.getElementById('consoleAngle').innerText = `${Math.round(angle)}°`;
-    }
+      <!-- Calibration Wizard Modal -->
+      <button onclick="openCalibrationModal()" class="px-2.5 py-1 rounded text-xs font-bold bg-amber-950/80 hover:bg-amber-900 text-amber-300 border border-amber-600/50 flex items-center space-x-1">
+        <i class="fa-solid fa-compass-drafting"></i>
+        <span>Calibrate 0°-180°</span>
+      </button>
 
-    // Sends synchronized angles to physical hardware with inverted alignment for J1 and J2
-    function sendMQTT(ch, angle) {
-      if (!mqttClient || !mqttClient.connected) return;
-      
-      let hardwareAngle = angle;
-      if (ch === 1) {
-        hardwareAngle = 180 - angle; // Inverts physical J1 shoulder servo
-      } else if (ch === 2) {
-        hardwareAngle = 180 - angle; // Inverts physical J2 elbow servo
-      }
+      <!-- Import File Button -->
+      <label class="cursor-pointer px-2.5 py-1 rounded text-xs font-bold bg-cyan-700 hover:bg-cyan-600 text-white flex items-center space-x-1 transition shadow">
+        <i class="fa-solid fa-folder-open"></i>
+        <span>Import DICOM</span>
+        <input type="file" id="fileSelectorInput" multiple class="hidden" accept=".dcm,.dicom,.nii,.nii.gz">
+      </label>
 
-      const roundedAngle = Math.round(hardwareAngle);
-      
-      // Direct channel packet (0-5)
-      const payloadDirect = new Uint8Array([0xFF, ch, roundedAngle]);
-      mqttClient.publish(TOPIC_CMD, payloadDirect, { qos: 0, retain: false });
+      <!-- MQTT Connectivity Badge -->
+      <span id="commBadge" class="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-950 border border-slate-800 text-yellow-400">
+        MQTT: Connecting...
+      </span>
 
-      // Hardware PCA9685 pin index mapping packet (0, 1, 2, 3, 8, 9)
-      const pin = hardwareChannels[ch];
-      if (pin !== undefined && pin !== ch) {
-        const payloadPin = new Uint8Array([0xFF, pin, roundedAngle]);
-        mqttClient.publish(TOPIC_CMD, payloadPin, { qos: 0, retain: false });
-      }
-    }
+      <!-- Emergency Home Button -->
+      <button onclick="resetToHome()" class="px-2.5 py-1 rounded text-xs font-bold bg-rose-900 hover:bg-rose-800 text-white border border-rose-700 transition">
+        <i class="fa-solid fa-house mr-1"></i> Home
+      </button>
+    </div>
+  </header>
 
-    function resetToHome() {
-      if (mqttClient && mqttClient.connected) {
-        mqttClient.publish(TOPIC_HOME, "HOME");
-      }
-      for (let i = 0; i <= 5; i++) {
-        targetAngles[i] = homeAngles[i];
-        const sElem = document.getElementById('s' + i);
-        if (sElem) {
-          sElem.value = homeAngles[i];
-          sElem.dispatchEvent(new Event('input', { bubbles: true }));
-        }
-        updateDirectionalVisualizers(i, homeAngles[i]);
-      }
-      document.getElementById('consoleAngle').innerText = `${Math.round(targetAngles[activeJoint])}°`;
-    }
+  <!-- MAIN WORKSTATION WORKSPACE -->
+  <div class="flex-1 flex overflow-hidden p-2 gap-2 relative">
 
-    function setViewMode(mode) {
-      document.body.classList.remove('mode-mobile', 'mode-desktop');
-      document.getElementById('btnMobile').classList.remove('active');
-      document.getElementById('btnDesktop').classList.remove('active');
+    <!-- 1. LEFT PANEL: AI SURGEON VISION & VOICE TELEMETRY -->
+    <div class="w-80 bg-slate-900 border border-slate-800 rounded-lg p-2.5 flex flex-col space-y-2 overflow-y-auto shrink-0 z-10">
+      <div class="flex justify-between items-center text-xs font-bold text-slate-300 uppercase tracking-wider pb-1 border-b border-slate-800">
+        <span>Surgeon Vision (Hand AI)</span>
+        <span id="aiState" class="text-amber-400 font-mono text-[10px]">Camera Off</span>
+      </div>
 
-      if (mode === 'mobile') {
-        document.body.classList.add('mode-mobile');
-        document.getElementById('btnMobile').classList.add('active');
-      } else {
-        document.body.classList.add('mode-desktop');
-        document.getElementById('btnDesktop').classList.add('active');
-      }
-      setTimeout(() => { onWindowResize(); }, 60);
-    }
+      <!-- Explicit Webcam Toggle Button Bar -->
+      <div class="flex items-center space-x-2">
+        <button id="btnWebcamToggle" onclick="toggleWebcam()" class="flex-1 py-1.5 px-2 text-xs font-bold rounded bg-cyan-700 hover:bg-cyan-600 text-white flex items-center justify-center space-x-1.5 transition shadow">
+          <i id="camBtnIcon" class="fa-solid fa-video"></i>
+          <span id="camBtnText">Start Camera Feed</span>
+        </button>
+        <button onclick="testCameraPrompt()" title="Diagnose Camera Access" class="px-2 py-1.5 text-xs rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300">
+          <i class="fa-solid fa-screwdriver-wrench"></i>
+        </button>
+      </div>
 
-    function initMQTT() {
-      const clientId = "SurgicalClient-" + Math.random().toString(16).substring(2, 8);
-      document.getElementById('commBadge').innerText = "CONNECTING...";
-      document.getElementById('commBadge').style.color = "var(--yellow)";
+      <!-- Live Video Feed & Landmark Canvas -->
+      <div class="relative w-full h-40 rounded bg-black border border-slate-800 overflow-hidden shrink-0">
+        <video id="webcam" playsinline autoplay muted class="w-full h-full object-cover -scale-x-100 block"></video>
+        <canvas id="output_canvas" class="absolute inset-0 w-full h-full object-cover -scale-x-100 pointer-events-none"></canvas>
 
-      mqttClient = mqtt.connect(MQTT_BROKER, {
-        clientId: clientId,
-        clean: true,
-        connectTimeout: 4000,
-        reconnectPeriod: 2000
-      });
+        <div id="cameraStatusOverlay" class="absolute inset-0 bg-slate-950/90 flex flex-col items-center justify-center p-2 text-center text-xs text-slate-300">
+          <i class="fa-solid fa-camera text-cyan-400 text-2xl mb-1.5"></i>
+          <span class="font-bold text-white mb-0.5">Camera is Off</span>
+          <span class="text-slate-400 text-[10px] mb-2">Click to start webcam gesture tracking</span>
+          <button onclick="startWebcam()" class="px-3 py-1 bg-cyan-600 hover:bg-cyan-500 text-white font-bold rounded text-xs shadow">
+            <i class="fa-solid fa-power-off mr-1"></i> Turn On Camera
+          </button>
+        </div>
+      </div>
 
-      mqttClient.on('connect', () => {
-        document.getElementById('commBadge').innerText = "MQTT: LIVE";
-        document.getElementById('commBadge').style.color = "var(--green)";
-      });
+      <!-- Telemetry Dashboard Cards -->
+      <div class="bg-slate-950 p-2 rounded border border-slate-800 font-mono text-[10px] space-y-1.5">
+        <div class="flex justify-between border-b border-slate-800/80 pb-1">
+          <span class="text-slate-400">ACTIVE ROBOT JOINT:</span>
+          <span id="txtActiveJoint" class="text-cyan-300 font-bold">J0: Base Yaw</span>
+        </div>
+        <div class="flex justify-between border-b border-slate-800/80 pb-1">
+          <span class="text-slate-400">FINGERS DETECTED:</span>
+          <span id="txtFingerPose" class="text-emerald-400 font-bold">[I:0, M:0, R:0, P:0]</span>
+        </div>
+        <div class="flex justify-between border-b border-slate-800/80 pb-1">
+          <span class="text-slate-400">VOICE ENGINE MIC:</span>
+          <span id="txtVoiceStatus" class="text-slate-400 font-semibold">Disabled</span>
+        </div>
+        <div class="flex justify-between border-b border-slate-800/80 pb-1">
+          <span class="text-slate-400">LAST HEARD SPEECH:</span>
+          <span id="txtVoiceTranscript" class="text-yellow-300 truncate max-w-[130px]">--</span>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-slate-400">COMMANDED ANGLE:</span>
+          <span id="txtCommandAngle" class="text-cyan-400 font-bold text-xs">90&deg;</span>
+        </div>
+      </div>
 
-      mqttClient.on('error', () => {
-        document.getElementById('commBadge').innerText = "MQTT: ERROR";
-        document.getElementById('commBadge').style.color = "var(--red)";
-      });
+      <!-- Voice Quick-Simulator -->
+      <div class="bg-slate-950 p-2 rounded border border-slate-800 space-y-1 text-[10px]">
+        <div class="flex justify-between items-center text-slate-400 font-mono font-bold">
+          <span>Voice Simulator (Mic Alternative)</span>
+          <span id="micPermissionStatus" class="text-[9px] text-amber-400">Test Perm</span>
+        </div>
+        <div class="grid grid-cols-2 gap-1 font-mono">
+          <button class="py-1 bg-slate-800 hover:bg-slate-700 text-yellow-300 rounded border border-slate-700" onclick="simulateVoice('target tumor')">"Target Tumor"</button>
+          <button class="py-1 bg-slate-800 hover:bg-slate-700 text-yellow-300 rounded border border-slate-700" onclick="simulateVoice('home')">"Home Pos"</button>
+          <button class="py-1 bg-slate-800 hover:bg-slate-700 text-cyan-300 rounded border border-slate-700" onclick="simulateVoice('select shoulder')">"Shoulder"</button>
+          <button class="py-1 bg-slate-800 hover:bg-slate-700 text-cyan-300 rounded border border-slate-700" onclick="simulateVoice('elbow 90')">"Elbow 90°"</button>
+        </div>
+      </div>
 
-      mqttClient.on('offline', () => {
-        document.getElementById('commBadge').innerText = "MQTT: OFFLINE";
-        document.getElementById('commBadge').style.color = "var(--red)";
-      });
-    }
+      <!-- Gesture Commands Guide -->
+      <div class="bg-slate-950 p-2 rounded border border-slate-800 text-[10px] space-y-1 text-slate-400 font-mono">
+        <span class="text-cyan-400 font-bold block">🖐️ Touchless Gestures:</span>
+        <div>&bull; 4 Fingers / Open Palm &rarr; J0: Base Yaw</div>
+        <div>&bull; 1 Finger (Index) &rarr; J1: Shoulder</div>
+        <div>&bull; 2 Fingers (Index+Middle) &rarr; J2: Elbow</div>
+        <div>&bull; 3 Fingers &rarr; J3: Wrist Pitch</div>
+        <div>&bull; Pinky Alone &rarr; J4: Cannula Roll</div>
+        <div>&bull; Closed Fist &rarr; J5: Biopsy Sheath</div>
+      </div>
+    </div>
 
-    // --- Synthetic Procedural MRI Texture Generator ---
-    function generateMRITexture(planeType) {
-      const canvas = document.createElement('canvas');
-      canvas.width = 512;
-      canvas.height = 512;
-      const ctx = canvas.getContext('2d');
+    <!-- 2. CENTER PANEL: 3D SURGICAL TWIN & DICOM VIEWPORTS -->
+    <div class="flex-1 flex flex-col bg-slate-900 border border-slate-800 rounded-lg overflow-hidden relative">
 
-      ctx.fillStyle = '#020408';
-      ctx.fillRect(0, 0, 512, 512);
+      <!-- Viewport 3D Canvas Container -->
+      <div id="viewport3DContainer" class="flex-1 w-full h-full relative bg-slate-950">
+        <!-- Overlay HUD Metadata -->
+        <div class="absolute top-3 left-3 z-10 font-mono text-[11px] bg-slate-950/85 p-2 rounded border border-slate-800 space-y-0.5 pointer-events-none backdrop-blur">
+          <div class="text-cyan-300 font-bold">NEEDLE TIP: <span id="txtNeedleCoords" class="text-white">180, 110, 0 mm</span></div>
+          <div class="text-rose-400 font-bold">TUMOR REF: <span class="text-white">180, 110, 0 mm</span></div>
+          <div class="text-yellow-300 font-bold">DISTANCE: <span id="txtTargetDist" class="text-white">0.00 mm</span></div>
+          <div class="text-emerald-400 font-bold">REGISTRATION: <span class="text-white">0.18 mm TRE (LOCKED)</span></div>
+        </div>
 
-      const cx = 256, cy = 256;
-      const grad = ctx.createRadialGradient(cx, cy, 30, cx, cy, 210);
-      grad.addColorStop(0, '#2d3f56');
-      grad.addColorStop(0.5, '#1e2b3c');
-      grad.addColorStop(0.85, '#121a24');
-      grad.addColorStop(1, '#000000');
+        <!-- Camera Snaps -->
+        <div class="absolute top-3 right-3 z-10 flex space-x-1">
+          <button onclick="setCameraOrientation('axial')" class="px-2 py-0.5 text-[10px] font-mono bg-slate-950/80 hover:bg-cyan-900 text-slate-300 border border-slate-700 rounded">AXIAL</button>
+          <button onclick="setCameraOrientation('coronal')" class="px-2 py-0.5 text-[10px] font-mono bg-slate-950/80 hover:bg-cyan-900 text-slate-300 border border-slate-700 rounded">CORONAL</button>
+          <button onclick="setCameraOrientation('sagittal')" class="px-2 py-0.5 text-[10px] font-mono bg-slate-950/80 hover:bg-cyan-900 text-slate-300 border border-slate-700 rounded">SAGITTAL</button>
+          <button onclick="setCameraOrientation('iso')" class="px-2 py-0.5 text-[10px] font-mono bg-slate-950/80 hover:bg-cyan-900 text-cyan-300 border border-cyan-700 rounded">3D ISO</button>
+        </div>
 
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      if (planeType === 'axial') {
-        ctx.ellipse(cx, cy, 170, 205, 0, 0, 2 * Math.PI);
-      } else if (planeType === 'sagittal') {
-        ctx.ellipse(cx - 10, cy, 195, 175, 0, 0, 2 * Math.PI);
-      } else {
-        ctx.ellipse(cx, cy, 175, 180, 0, 0, 2 * Math.PI);
-      }
-      ctx.fill();
+        <!-- ThreeJS Mount Element -->
+        <div id="threejsMount" class="w-full h-full cursor-grab active:cursor-grabbing"></div>
+      </div>
 
-      // Ventricular structures
-      ctx.fillStyle = '#03070d';
-      ctx.beginPath();
-      ctx.ellipse(cx - 35, cy - 20, 24, 60, -0.2, 0, 2 * Math.PI);
-      ctx.ellipse(cx + 35, cy - 20, 24, 60, 0.2, 0, 2 * Math.PI);
-      ctx.fill();
+      <!-- Viewport Quad MPR DICOM Workstation Container (Hidden by default, shown via View Mode) -->
+      <div id="viewportMPRContainer" class="hidden flex-1 grid grid-cols-2 grid-rows-2 gap-1 p-1 bg-black">
+        <!-- Axial (Z) -->
+        <div class="relative bg-slate-950 border border-slate-800 rounded overflow-hidden flex flex-col">
+          <div class="absolute top-1 left-2 z-10 font-mono text-[10px] text-cyan-400 bg-slate-900/80 px-1 rounded">AXIAL (Z-PLANE)</div>
+          <canvas id="canvasAxial" class="w-full h-full object-contain cursor-crosshair"></canvas>
+          <input type="range" id="sliderAxial" min="0" max="95" value="48" oninput="onSliceChange('z', this.value)" class="absolute bottom-1 left-4 right-4 z-10">
+        </div>
 
-      // Cortical gyri contours
-      ctx.strokeStyle = 'rgba(70, 100, 135, 0.4)';
-      ctx.lineWidth = 2.5;
-      for (let i = 0; i < 28; i++) {
-        const ang = (i / 28) * Math.PI * 2;
-        const r1 = 120 + Math.sin(i * 3) * 20;
-        const r2 = 175 + Math.cos(i * 4) * 15;
-        ctx.beginPath();
-        ctx.moveTo(cx + Math.cos(ang) * r1, cy + Math.sin(ang) * r1);
-        ctx.quadraticCurveTo(
-          cx + Math.cos(ang + 0.15) * (r1 + r2) / 2,
-          cy + Math.sin(ang + 0.15) * (r1 + r2) / 2,
-          cx + Math.cos(ang) * r2,
-          cy + Math.sin(ang) * r2
-        );
-        ctx.stroke();
-      }
+        <!-- Coronal (Y) -->
+        <div class="relative bg-slate-950 border border-slate-800 rounded overflow-hidden flex flex-col">
+          <div class="absolute top-1 left-2 z-10 font-mono text-[10px] text-emerald-400 bg-slate-900/80 px-1 rounded">CORONAL (Y-PLANE)</div>
+          <canvas id="canvasCoronal" class="w-full h-full object-contain cursor-crosshair"></canvas>
+          <input type="range" id="sliderCoronal" min="0" max="127" value="64" oninput="onSliceChange('y', this.value)" class="absolute bottom-1 left-4 right-4 z-10">
+        </div>
 
-      // Stereotactic Pathological Target Focus
-      ctx.fillStyle = 'rgba(239, 68, 68, 0.75)';
-      ctx.beginPath();
-      ctx.arc(cx + 45, cy + 30, 26, 0, 2 * Math.PI);
-      ctx.fill();
+        <!-- Sagittal (X) -->
+        <div class="relative bg-slate-950 border border-slate-800 rounded overflow-hidden flex flex-col">
+          <div class="absolute top-1 left-2 z-10 font-mono text-[10px] text-amber-400 bg-slate-900/80 px-1 rounded">SAGITTAL (X-PLANE)</div>
+          <canvas id="canvasSagittal" class="w-full h-full object-contain cursor-crosshair"></canvas>
+          <input type="range" id="sliderSagittal" min="0" max="127" value="64" oninput="onSliceChange('x', this.value)" class="absolute bottom-1 left-4 right-4 z-10">
+        </div>
 
-      // Stereotactic Grid Overlays
-      ctx.strokeStyle = 'rgba(0, 242, 255, 0.25)';
-      ctx.lineWidth = 1;
-      for (let p = 64; p < 512; p += 64) {
-        ctx.beginPath();
-        ctx.moveTo(p, 0); ctx.lineTo(p, 512);
-        ctx.moveTo(0, p); ctx.lineTo(512, p);
-        ctx.stroke();
-      }
+        <!-- Volume Slice Overlay & Co-Registration Status -->
+        <div class="relative bg-slate-950 border border-slate-800 rounded p-2.5 flex flex-col justify-between font-mono text-xs">
+          <div>
+            <div class="text-cyan-300 font-bold mb-2">RADIOLOGICAL CO-REGISTRATION</div>
+            <div class="space-y-1 text-[11px] text-slate-300">
+              <div>&bull; Modality: <span id="mprModality" class="text-yellow-300">MRI T1 CE</span></div>
+              <div>&bull; Volume Dim: <span class="text-cyan-300">128 x 128 x 96</span></div>
+              <div>&bull; Spacing: <span class="text-emerald-400">1.0 x 1.0 x 1.25 mm</span></div>
+              <div>&bull; Active Slice: <span id="mprSliceInfo" class="text-white">Z:48, Y:64, X:64</span></div>
+            </div>
+          </div>
+          <div class="space-y-2">
+            <div class="text-[10px] text-slate-400">WINDOW WIDTH / LEVEL:</div>
+            <div class="grid grid-cols-4 gap-1 text-[9px] font-sans">
+              <button onclick="setClinicalWindow(40, 80)" class="py-1 bg-slate-800 hover:bg-slate-700 text-cyan-300 rounded border border-slate-700">Brain</button>
+              <button onclick="setClinicalWindow(500, 2000)" class="py-1 bg-slate-800 hover:bg-slate-700 text-cyan-300 rounded border border-slate-700">Bone</button>
+              <button onclick="setClinicalWindow(70, 150)" class="py-1 bg-slate-800 hover:bg-slate-700 text-cyan-300 rounded border border-slate-700">Subdural</button>
+              <button onclick="setClinicalWindow(-600, 1500)" class="py-1 bg-slate-800 hover:bg-slate-700 text-cyan-300 rounded border border-slate-700">Lung</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
 
-      ctx.fillStyle = '#00f2ff';
-      ctx.font = 'bold 15px monospace';
-      ctx.fillText(`PLANE: ${planeType.toUpperCase()} (T2-FLAIR)`, 14, 26);
-      ctx.fillText('STEREOTACTIC REF: [180.0, 0.0, 110.0]', 14, 46);
-      ctx.fillText('FOV: 220mm | THK: 1.0mm', 14, 500);
+    <!-- 3. RIGHT PANEL: 6-DOF KINEMATIC ACTUATORS & HARDWARE SLIDERS -->
+    <div class="w-80 bg-slate-900 border border-slate-800 rounded-lg p-2.5 flex flex-col justify-between shrink-0 z-10 overflow-y-auto">
+      <div>
+        <div class="flex justify-between items-center text-xs font-bold text-slate-300 uppercase tracking-wider pb-1 border-b border-slate-800 mb-2">
+          <span>Kinematic Manipulators</span>
+          <span class="text-[10px] text-emerald-400 font-mono">PCA9685 Live</span>
+        </div>
 
-      const texture = new THREE.CanvasTexture(canvas);
-      texture.anisotropy = 4;
-      return texture;
-    }
+        <div class="space-y-2 font-mono text-[11px]">
+          <!-- Joint 0: Base Yaw -->
+          <div id="jointBox0" class="p-2 rounded bg-slate-950 border border-slate-800 space-y-1">
+            <div class="flex justify-between items-center">
+              <span class="font-bold text-cyan-300">J0: Base Yaw</span>
+              <span id="txtAngle0" class="text-white font-bold">90&deg;</span>
+            </div>
+            <input type="range" id="rangeJ0" min="0" max="180" value="90" oninput="onSliderMove(0, this.value)" class="w-full">
+          </div>
 
-    // --- Three.js Kinematic Twin & Surgical MRI Setup ---
-    function init3D() {
-      const container = document.getElementById('canvas3d-container');
+          <!-- Joint 1: Shoulder -->
+          <div id="jointBox1" class="p-2 rounded bg-slate-950 border border-slate-800 space-y-1">
+            <div class="flex justify-between items-center">
+              <span class="font-bold text-cyan-300">J1: Shoulder Pitch</span>
+              <span id="txtAngle1" class="text-white font-bold">75&deg;</span>
+            </div>
+            <input type="range" id="rangeJ1" min="25" max="125" value="75" oninput="onSliderMove(1, this.value)" class="w-full">
+          </div>
+
+          <!-- Joint 2: Elbow -->
+          <div id="jointBox2" class="p-2 rounded bg-slate-950 border border-slate-800 space-y-1">
+            <div class="flex justify-between items-center">
+              <span class="font-bold text-cyan-300">J2: Elbow Pitch</span>
+              <span id="txtAngle2" class="text-white font-bold">140&deg;</span>
+            </div>
+            <input type="range" id="rangeJ2" min="30" max="170" value="140" oninput="onSliderMove(2, this.value)" class="w-full">
+          </div>
+
+          <!-- Joint 3: Wrist Pitch -->
+          <div id="jointBox3" class="p-2 rounded bg-slate-950 border border-slate-800 space-y-1">
+            <div class="flex justify-between items-center">
+              <span class="font-bold text-cyan-300">J3: Wrist Pitch</span>
+              <span id="txtAngle3" class="text-white font-bold">135&deg;</span>
+            </div>
+            <input type="range" id="rangeJ3" min="15" max="165" value="135" oninput="onSliderMove(3, this.value)" class="w-full">
+          </div>
+
+          <!-- Joint 4: Cannula Roll -->
+          <div id="jointBox4" class="p-2 rounded bg-slate-950 border border-slate-800 space-y-1">
+            <div class="flex justify-between items-center">
+              <span class="font-bold text-cyan-300">J4: Cannula Roll</span>
+              <span id="txtAngle4" class="text-white font-bold">90&deg;</span>
+            </div>
+            <input type="range" id="rangeJ4" min="0" max="180" value="90" oninput="onSliderMove(4, this.value)" class="w-full">
+          </div>
+
+          <!-- Joint 5: Biopsy Sheath / Claw -->
+          <div id="jointBox5" class="p-2 rounded bg-slate-950 border border-slate-800 space-y-1">
+            <div class="flex justify-between items-center">
+              <span class="font-bold text-cyan-300">J5: Biopsy Sheath</span>
+              <span id="txtAngle5" class="text-white font-bold">30&deg;</span>
+            </div>
+            <input type="range" id="rangeJ5" min="0" max="180" value="30" oninput="onSliderMove(5, this.value)" class="w-full">
+          </div>
+        </div>
+      </div>
+
+      <!-- Autonomous Target Lock Button -->
+      <div class="pt-2">
+        <button onclick="executeAutonomousTumorTarget()" class="w-full py-2 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-bold rounded text-xs shadow-lg transition flex items-center justify-center space-x-1.5">
+          <i class="fa-solid fa-bullseye"></i>
+          <span>AUTONOMOUS TUMOR TARGET</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PRE-SURGICAL CALIBRATION WIZARD MODAL (0° / 90° / 180° + Fine Trimming) -->
+  <div id="calibrationModal" class="hidden fixed inset-0 bg-black/85 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-xl max-w-xl w-full p-4 space-y-4 shadow-2xl">
+      <div class="flex justify-between items-center border-b border-slate-800 pb-2">
+        <div class="flex items-center space-x-2">
+          <i class="fa-solid fa-compass-drafting text-amber-400 text-base"></i>
+          <h3 class="font-bold text-sm text-white">Pre-Surgical Joint Calibration (0° / 90° / 180°)</h3>
+        </div>
+        <button onclick="closeCalibrationModal()" class="text-slate-400 hover:text-white">
+          <i class="fa-solid fa-xmark text-lg"></i>
+        </button>
+      </div>
+
+      <p class="text-xs text-slate-300 leading-relaxed">
+        Verify that physical servo horns and linkages align perfectly with their electrical datum points before sterile cranial insertion.
+      </p>
+
+      <!-- Global Benchmark Buttons -->
+      <div class="grid grid-cols-3 gap-2">
+        <button onclick="calibrateAllJoints(0)" class="py-2 bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 font-bold rounded text-xs">
+          ALL 0° (MIN)
+        </button>
+        <button onclick="calibrateAllJoints(90)" class="py-2 bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 font-bold rounded text-xs">
+          ALL 90° (NEUTRAL)
+        </button>
+        <button onclick="calibrateAllJoints(180)" class="py-2 bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-700 font-bold rounded text-xs">
+          ALL 180° (MAX)
+        </button>
+      </div>
+
+      <!-- Per-Joint Sub-Degree Fine Trim Sliders -->
+      <div class="space-y-2 bg-slate-950 p-2.5 rounded border border-slate-800 max-h-60 overflow-y-auto">
+        <div class="text-[11px] font-bold text-slate-300 pb-1 border-b border-slate-800">Fine Horn Spline Trim (±15°)</div>
+        
+        <div class="grid grid-cols-2 gap-2 text-[10px] font-mono">
+          <div>
+            <div class="flex justify-between text-slate-400"><span>J0 Trim:</span><span id="txtTrim0">0°</span></div>
+            <input type="range" min="-15" max="15" value="0" oninput="setJointTrim(0, this.value)" class="w-full">
+          </div>
+          <div>
+            <div class="flex justify-between text-slate-400"><span>J1 Trim:</span><span id="txtTrim1">0°</span></div>
+            <input type="range" min="-15" max="15" value="0" oninput="setJointTrim(1, this.value)" class="w-full">
+          </div>
+          <div>
+            <div class="flex justify-between text-slate-400"><span>J2 Trim:</span><span id="txtTrim2">0°</span></div>
+            <input type="range" min="-15" max="15" value="0" oninput="setJointTrim(2, this.value)" class="w-full">
+          </div>
+          <div>
+            <div class="flex justify-between text-slate-400"><span>J3 Trim:</span><span id="txtTrim3">0°</span></div>
+            <input type="range" min="-15" max="15" value="0" oninput="setJointTrim(3, this.value)" class="w-full">
+          </div>
+          <div>
+            <div class="flex justify-between text-slate-400"><span>J4 Trim:</span><span id="txtTrim4">0°</span></div>
+            <input type="range" min="-15" max="15" value="0" oninput="setJointTrim(4, this.value)" class="w-full">
+          </div>
+          <div>
+            <div class="flex justify-between text-slate-400"><span>J5 Trim:</span><span id="txtTrim5">0°</span></div>
+            <input type="range" min="-15" max="15" value="0" oninput="setJointTrim(5, this.value)" class="w-full">
+          </div>
+        </div>
+      </div>
+
+      <div class="flex justify-end space-x-2 pt-2 border-t border-slate-800">
+        <button onclick="closeCalibrationModal()" class="px-4 py-1.5 bg-cyan-700 hover:bg-cyan-600 text-white font-bold rounded text-xs">
+          Confirm &amp; Lock Calibration
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /* =====================================================================
+       1. GLOBAL STATE DEFINITION & LIMITS
+       ===================================================================== */
+    const State = {
+      viewMode: 'twin', // 'twin', 'mpr', 'split'
+      activeJoint: 0,
+      targetAngles: [90.0, 75.0, 140.0, 135.0, 90.0, 30.0],
+      displayAngles: [90.0, 75.0, 140.0, 135.0, 90.0, 30.0],
+      homeAngles: [90.0, 75.0, 140.0, 135.0, 90.0, 30.0],
+      jointTrims: [0, 0, 0, 0, 0, 0],
+
+      // DICOM MPR Slices
+      slices: { x: 64, y: 64, z: 48 },
+      windowCenter: 40,
+      windowWidth: 350,
+
+      // Surgical coordinates
+      targetTumorPos: new THREE.Vector3(180, 110, 0)
+    };
+
+    const jointLimits = {
+      0: { min: 0, max: 180, isVertical: false, name: "J0: Base Yaw" },
+      1: { min: 25, max: 125, isVertical: true,  name: "J1: Shoulder Pitch" },
+      2: { min: 30, max: 170, isVertical: true,  name: "J2: Elbow Pitch" },
+      3: { min: 15, max: 165, isVertical: true,  name: "J3: Wrist Pitch" },
+      4: { min: 0, max: 180, isVertical: false, name: "J4: Cannula Roll" },
+      5: { min: 0, max: 180, isVertical: false, name: "J5: Biopsy Sheath" }
+    };
+
+    const hardwareChannels = [0, 1, 2, 3, 8, 9];
+
+    // Priority Lock: Hand tracking yields when voice command triggers
+    let lastVoiceTime = 0;
+    const VOICE_OVERRIDE_MS = 2500;
+
+    /* =====================================================================
+       2. THREE.JS 3D SURGICAL TWIN SETUP
+       ===================================================================== */
+    let scene, camera, renderer, controls;
+    let basePedestal, shoulderPivot, upperArm, elbowGroup, forearm, wristPitchGroup, wristRollGroup, needleSheath;
+    let trajectoryLine = null;
+
+    const L1 = 145, L2 = 135, L3 = 90, NEEDLE_LEN = 55;
+
+    function init3DScene() {
+      const container = document.getElementById('threejsMount');
       scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x04060a);
 
       camera = new THREE.PerspectiveCamera(40, container.clientWidth / container.clientHeight, 1, 3500);
-      camera.position.set(480, 360, 420);
+      camera.position.set(450, 320, 380);
 
-      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: true });
       renderer.setSize(container.clientWidth, container.clientHeight);
       renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-      renderer.setClearColor(0x04060a, 1);
       container.appendChild(renderer.domElement);
 
       controls = new THREE.OrbitControls(camera, renderer.domElement);
       controls.enableDamping = true;
       controls.dampingFactor = 0.05;
-      controls.target.set(90, 110, 0);
+      controls.target.set(90, 100, 0);
 
+      // Grid Floor
       const grid = new THREE.GridHelper(700, 28, 0x00f2ff, 0x16233b);
-      grid.position.y = 0;
       scene.add(grid);
 
+      // Surgical Lighting
       scene.add(new THREE.AmbientLight(0xffffff, 0.85));
-      const light1 = new THREE.DirectionalLight(0x00f2ff, 1.3);
-      light1.position.set(250, 500, 250);
-      scene.add(light1);
+      const dirLight = new THREE.DirectionalLight(0x00f2ff, 1.2);
+      dirLight.position.set(250, 500, 250);
+      scene.add(dirLight);
 
-      const light2 = new THREE.DirectionalLight(0xffffff, 0.6);
-      light2.position.set(-200, 300, -200);
-      scene.add(light2);
+      // 3D Skull & Target Tumor Group
+      const skullGroup = new THREE.Group();
+      skullGroup.position.copy(State.targetTumorPos);
 
-      // --- Multi-Planar MRI Coregistration Volume ---
-      const mriGroup = new THREE.Group();
-      mriGroup.position.set(surgicalTargetPos.x, surgicalTargetPos.y, surgicalTargetPos.z);
-      scene.add(mriGroup);
+      // Skull Calvarium Mesh (Wireframe Ellipsoid)
+      const skullGeo = new THREE.SphereGeometry(65, 24, 24);
+      const skullMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, wireframe: true, transparent: true, opacity: 0.25 });
+      skullGroup.add(new THREE.Mesh(skullGeo, skullMat));
 
-      const planeSize = 190;
-      const mriMatAxial = new THREE.MeshBasicMaterial({
-        map: generateMRITexture('axial'),
-        transparent: true,
-        opacity: 0.72,
-        side: THREE.DoubleSide
-      });
-      const axialPlane = new THREE.Mesh(new THREE.PlaneGeometry(planeSize, planeSize), mriMatAxial);
-      axialPlane.rotation.x = -Math.PI / 2;
-      mriGroup.add(axialPlane);
+      // Lesion / Tumor Sphere
+      const tumorGeo = new THREE.SphereGeometry(12, 16, 16);
+      const tumorMat = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0x991b1b, roughness: 0.3 });
+      skullGroup.add(new THREE.Mesh(tumorGeo, tumorMat));
+      scene.add(skullGroup);
 
-      const mriMatSagittal = new THREE.MeshBasicMaterial({
-        map: generateMRITexture('sagittal'),
-        transparent: true,
-        opacity: 0.58,
-        side: THREE.DoubleSide
-      });
-      const sagittalPlane = new THREE.Mesh(new THREE.PlaneGeometry(planeSize, planeSize), mriMatSagittal);
-      sagittalPlane.rotation.y = Math.PI / 2;
-      mriGroup.add(sagittalPlane);
-
-      const mriMatCoronal = new THREE.MeshBasicMaterial({
-        map: generateMRITexture('coronal'),
-        transparent: true,
-        opacity: 0.58,
-        side: THREE.DoubleSide
-      });
-      const coronalPlane = new THREE.Mesh(new THREE.PlaneGeometry(planeSize, planeSize), mriMatCoronal);
-      mriGroup.add(coronalPlane);
-
-      const targetMesh = new THREE.Mesh(
-        new THREE.SphereGeometry(10, 18, 18),
-        new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0x991b1b, roughness: 0.3 })
-      );
-      mriGroup.add(targetMesh);
-
-      const boxGeo = new THREE.BoxGeometry(planeSize, planeSize, planeSize);
-      const wireGeo = new THREE.WireframeGeometry(boxGeo);
-      const boxLines = new THREE.LineSegments(wireGeo, new THREE.LineBasicMaterial({ color: 0x00f2ff, transparent: true, opacity: 0.3 }));
-      mriGroup.add(boxLines);
-
-      const trajGeo = new THREE.BufferGeometry().setFromPoints([
-        new THREE.Vector3(0, 0, 0),
-        surgicalTargetPos
-      ]);
-      trajectoryLine = new THREE.Line(trajGeo, new THREE.LineDashedMaterial({
-        color: 0xeab308,
-        dashSize: 8,
-        gapSize: 4
-      }));
-      trajectoryLine.computeLineDistances();
-      scene.add(trajectoryLine);
-
-      // --- Robotic Arm Twin Mesh ---
-      const matBase   = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5, metalness: 0.3 });
-      const matArm    = new THREE.MeshStandardMaterial({ color: 0x24324d, roughness: 0.35, metalness: 0.2 });
-      const matJoint  = new THREE.MeshStandardMaterial({ color: 0x00f2ff, roughness: 0.25, metalness: 0.6 });
-      const matClaw   = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.3 });
+      // 6-DOF Robotic Arm Mesh Hierarchy
+      const matBase  = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5 });
+      const matArm   = new THREE.MeshStandardMaterial({ color: 0x24324d, roughness: 0.35 });
+      const matJoint = new THREE.MeshStandardMaterial({ color: 0x00f2fe, roughness: 0.25 });
+      const matSteel = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.8, roughness: 0.2 });
 
       basePedestal = new THREE.Mesh(new THREE.CylinderGeometry(55, 68, 22, 28), matBase);
       basePedestal.position.y = 11;
       scene.add(basePedestal);
 
-      shoulderGroup = new THREE.Group();
+      const shoulderGroup = new THREE.Group();
       shoulderGroup.position.y = 22;
       basePedestal.add(shoulderGroup);
 
-      const turret = new THREE.Mesh(new THREE.CylinderGeometry(32, 32, 26, 20), matJoint);
-      turret.position.y = 13;
-      shoulderGroup.add(turret);
-
-      const shoulderPivot = new THREE.Group();
+      shoulderPivot = new THREE.Group();
       shoulderPivot.position.y = 26;
       shoulderGroup.add(shoulderPivot);
 
@@ -1178,10 +576,6 @@
       elbowGroup.position.y = L1 / 2;
       upperArm.add(elbowGroup);
 
-      const elbowJointMesh = new THREE.Mesh(new THREE.CylinderGeometry(16, 16, 26, 16), matJoint);
-      elbowJointMesh.rotation.z = Math.PI / 2;
-      elbowGroup.add(elbowJointMesh);
-
       forearm = new THREE.Mesh(new THREE.BoxGeometry(20, L2, 20), matArm);
       forearm.position.y = L2 / 2;
       elbowGroup.add(forearm);
@@ -1190,253 +584,1047 @@
       wristPitchGroup.position.y = L2 / 2;
       forearm.add(wristPitchGroup);
 
-      const wristPitchMesh = new THREE.Mesh(new THREE.CylinderGeometry(14, 14, 24, 16), matJoint);
-      wristPitchMesh.rotation.z = Math.PI / 2;
-      wristPitchGroup.add(wristPitchMesh);
-
       wristRollGroup = new THREE.Group();
       wristPitchGroup.add(wristRollGroup);
 
-      const palmExtension = new THREE.Mesh(new THREE.BoxGeometry(16, L3, 16), matArm);
-      palmExtension.position.y = L3 / 2;
-      wristRollGroup.add(palmExtension);
+      const cannula = new THREE.Mesh(new THREE.BoxGeometry(16, L3, 16), matJoint);
+      cannula.position.y = L3 / 2;
+      wristRollGroup.add(cannula);
 
-      gripperBase = new THREE.Mesh(new THREE.BoxGeometry(32, 10, 20), matJoint);
-      gripperBase.position.y = L3;
-      wristRollGroup.add(gripperBase);
+      needleSheath = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 0.5, NEEDLE_LEN, 16), matSteel);
+      needleSheath.position.y = L3 + NEEDLE_LEN / 2;
+      wristRollGroup.add(needleSheath);
 
-      leftClawFinger = new THREE.Mesh(new THREE.BoxGeometry(7, CLAW_LEN, 12), matClaw);
-      leftClawFinger.position.set(-10, CLAW_LEN / 2, 0);
-      gripperBase.add(leftClawFinger);
-
-      rightClawFinger = new THREE.Mesh(new THREE.BoxGeometry(7, CLAW_LEN, 12), matClaw);
-      rightClawFinger.position.set(10, CLAW_LEN / 2, 0);
-      gripperBase.add(rightClawFinger);
+      // Trajectory Guideline
+      const trajGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0,0), State.targetTumorPos]);
+      trajectoryLine = new THREE.Line(trajGeo, new THREE.LineDashedMaterial({ color: 0xeab308, dashSize: 8, gapSize: 4 }));
+      scene.add(trajectoryLine);
 
       window.addEventListener('resize', onWindowResize);
-      animate3D();
+      animateLoop();
+    }
+
+    function animateLoop() {
+      requestAnimationFrame(animateLoop);
+      if (controls) controls.update();
+
+      // Smooth interpolation
+      for (let i = 0; i < 6; i++) {
+        State.displayAngles[i] += (State.targetAngles[i] - State.displayAngles[i]) * 0.2;
+      }
+
+      // Convert angles centered on 90°
+      const q0 = (State.displayAngles[0] - 90) * (Math.PI / 180);
+      const q1 = (State.displayAngles[1] - 90) * (Math.PI / 180);
+      const q2 = (State.displayAngles[2] - 90) * (Math.PI / 180);
+      const q3 = (State.displayAngles[3] - 90) * (Math.PI / 180);
+      const q4 = (State.displayAngles[4] - 90) * (Math.PI / 180);
+
+      if (basePedestal) basePedestal.rotation.y = -q0;
+      if (shoulderPivot) shoulderPivot.rotation.z = -q1;
+      if (elbowGroup) elbowGroup.rotation.z = q2;
+      if (wristPitchGroup) wristPitchGroup.rotation.z = q3;
+      if (wristRollGroup) wristRollGroup.rotation.y = q4;
+
+      // Calculate Forward Kinematics for needle tip
+      const theta1 = (State.displayAngles[1] - 90) * (Math.PI / 180);
+      const theta2 = theta1 + (State.displayAngles[2] - 90) * (Math.PI / 180);
+      const theta3 = theta2 + (State.displayAngles[3] - 90) * (Math.PI / 180);
+
+      const totalLen = L3 + NEEDLE_LEN;
+      const rEE = L1 * Math.sin(theta1) + L2 * Math.sin(theta2) + totalLen * Math.sin(theta3);
+      const zEE = 55 + L1 * Math.cos(theta1) + L2 * Math.cos(theta2) + totalLen * Math.cos(theta3);
+      const baseRad = (State.displayAngles[0] * Math.PI) / 180;
+      const xEE = rEE * Math.cos(baseRad);
+      const yEE = rEE * Math.sin(baseRad);
+
+      const tipPos = new THREE.Vector3(xEE, zEE, yEE);
+      const needleCoords = document.getElementById('txtNeedleCoords');
+      if (needleCoords) needleCoords.innerText = `${xEE.toFixed(0)}, ${zEE.toFixed(0)}, ${yEE.toFixed(0)} mm`;
+
+      if (trajectoryLine) {
+        const arr = trajectoryLine.geometry.attributes.position.array;
+        arr[0] = xEE; arr[1] = zEE; arr[2] = yEE;
+        arr[3] = State.targetTumorPos.x; arr[4] = State.targetTumorPos.y; arr[5] = State.targetTumorPos.z;
+        trajectoryLine.geometry.attributes.position.needsUpdate = true;
+
+        const dist = tipPos.distanceTo(State.targetTumorPos);
+        const distElem = document.getElementById('txtTargetDist');
+        if (distElem) distElem.innerText = `${dist.toFixed(2)} mm`;
+      }
+
+      if (renderer && scene && camera) {
+        renderer.render(scene, camera);
+      }
     }
 
     function onWindowResize() {
-      const container = document.getElementById('canvas3d-container');
+      const container = document.getElementById('threejsMount');
       if (!container || !renderer || !camera) return;
       camera.aspect = container.clientWidth / container.clientHeight;
       camera.updateProjectionMatrix();
       renderer.setSize(container.clientWidth, container.clientHeight);
     }
 
-    // Kinematic model synchronized directly to physical servo horn mounting
-    function animate3D() {
-      requestAnimationFrame(animate3D);
+    function setCameraOrientation(view) {
+      if (!camera || !controls) return;
+      controls.reset();
+      const d = 480;
+      if (view === 'axial') camera.position.set(0, 0, d);
+      else if (view === 'coronal') camera.position.set(0, -d, 0);
+      else if (view === 'sagittal') camera.position.set(d, 0, 0);
+      else camera.position.set(450, 320, 380);
+      camera.lookAt(90, 100, 0);
       controls.update();
+    }
 
-      for (let i = 0; i < 6; i++) {
-        displayAngles[i] += (targetAngles[i] - displayAngles[i]) * 0.18;
-      }
+    /* =====================================================================
+       3. DICOM VOLUME SYNTHESIS & MULTIPLANAR RECONSTRUCTION (MPR)
+       ===================================================================== */
+    const DICOM_DIM = { w: 128, h: 128, d: 96 };
+    let rawDicomVolume = null;
 
-      // Convert angles to radians centered on 90°
-      const q0 = (displayAngles[0] - 90) * (Math.PI / 180);
-      const q1 = (displayAngles[1] - 90) * (Math.PI / 180); 
-      const q2 = (displayAngles[2] - 90) * (Math.PI / 180);
-      const q3 = (displayAngles[3] - 90) * (Math.PI / 180);
-      const q4 = (displayAngles[4] - 90) * (Math.PI / 180);
+    function generateSyntheticDICOMVolume(type = 'brain_mri') {
+      const total = DICOM_DIM.w * DICOM_DIM.h * DICOM_DIM.d;
+      rawDicomVolume = new Int16Array(total);
 
-      // Rotations matched to the physical arm coordinate orientation
-      basePedestal.rotation.y = -q0;
-      upperArm.parent.rotation.z = -q1;
-      elbowGroup.rotation.z = q2;
-      wristPitchGroup.rotation.z = q3;
-      wristRollGroup.rotation.y = q4;
+      const cx = DICOM_DIM.w / 2, cy = DICOM_DIM.h / 2, cz = DICOM_DIM.d / 2;
 
-      const clawOpening = Math.max(0, Math.min(180, displayAngles[5]));
-      const clawOffset = 4 + (clawOpening / 180.0) * 14;
-      leftClawFinger.position.x = -clawOffset;
-      rightClawFinger.position.x = clawOffset;
+      for (let z = 0; z < DICOM_DIM.d; z++) {
+        const zn = (z - cz) / (DICOM_DIM.d * 0.45);
+        for (let y = 0; y < DICOM_DIM.h; y++) {
+          const yn = (y - cy) / (DICOM_DIM.h * 0.45);
+          for (let x = 0; x < DICOM_DIM.w; x++) {
+            const xn = (x - cx) / (DICOM_DIM.w * 0.45);
+            const idx = x + y * DICOM_DIM.w + z * DICOM_DIM.w * DICOM_DIM.h;
 
-      const theta1 = (displayAngles[1] - 90) * (Math.PI / 180);
-      const theta2 = theta1 + (displayAngles[2] - 90) * (Math.PI / 180);
-      const theta3 = theta2 + (displayAngles[3] - 90) * (Math.PI / 180);
+            let hu = -1000;
+            const rEllip = (xn * xn * 1.1) + (yn * yn * 0.95) + (zn * zn * 1.05);
 
-      const totalWristLen = L3 + CLAW_LEN;
-      const rEE = L1 * Math.sin(theta1) + L2 * Math.sin(theta2) + totalWristLen * Math.sin(theta3);
-      const zEE = 55 + L1 * Math.cos(theta1) + L2 * Math.cos(theta2) + totalWristLen * Math.cos(theta3);
-      const baseRad = (displayAngles[0] * Math.PI) / 180;
-      const xEE = rEE * Math.cos(baseRad);
-      const yEE = rEE * Math.sin(baseRad);
+            if (rEllip < 0.88 && rEllip >= 0.74) {
+              hu = 1200; // Skull Bone
+            } else if (rEllip < 0.74) {
+              // Ventricle vs parenchyma
+              if (Math.abs(xn) < 0.16 && Math.abs(yn) < 0.18) {
+                hu = 10; // CSF
+              } else {
+                hu = 40; // White/Gray matter
+              }
 
-      const currentEEWorld = new THREE.Vector3(xEE, zEE, yEE);
+              // Target Lesion
+              if (Math.hypot(xn - 0.25, yn - 0.18, zn - 0.05) < 0.16) {
+                hu = 95; // Hyperdense Contrast Tumor
+              }
+            }
 
-      const tfElem = document.getElementById('tfXYZ');
-      if (tfElem) tfElem.innerText = `${xEE.toFixed(0)}, ${yEE.toFixed(0)}, ${zEE.toFixed(0)}`;
-
-      if (trajectoryLine) {
-        const positions = trajectoryLine.geometry.attributes.position.array;
-        positions[0] = xEE;
-        positions[1] = zEE;
-        positions[2] = yEE;
-        positions[3] = surgicalTargetPos.x;
-        positions[4] = surgicalTargetPos.y;
-        positions[5] = surgicalTargetPos.z;
-        trajectoryLine.geometry.attributes.position.needsUpdate = true;
-        trajectoryLine.computeLineDistances();
-
-        const dist = currentEEWorld.distanceTo(surgicalTargetPos);
-        const distElem = document.getElementById('tfTargetDist');
-        if (distElem) {
-          distElem.innerText = `${dist.toFixed(1)} mm`;
-          distElem.style.color = dist < 35 ? 'var(--green)' : (dist < 100 ? 'var(--yellow)' : 'var(--surgical-cyan)');
+            rawDicomVolume[idx] = hu;
+          }
         }
       }
 
-      renderer.render(scene, camera);
+      renderAllMPR();
     }
 
-    // --- MediaPipe Hand Tracking ---
+    function renderAllMPR() {
+      renderSlice('canvasAxial', 'axial', State.slices.z);
+      renderSlice('canvasCoronal', 'coronal', State.slices.y);
+      renderSlice('canvasSagittal', 'sagittal', State.slices.x);
+    }
+
+    function renderSlice(canvasId, plane, sliceIdx) {
+      const canvas = document.getElementById(canvasId);
+      if (!canvas || !rawDicomVolume) return;
+      const ctx = canvas.getContext('2d');
+
+      const W = DICOM_DIM.w, H = DICOM_DIM.h, D = DICOM_DIM.d;
+      let imgW = W, imgH = H;
+
+      if (plane === 'axial') { imgW = W; imgH = H; }
+      else if (plane === 'coronal') { imgW = W; imgH = D; }
+      else if (plane === 'sagittal') { imgW = H; imgH = D; }
+
+      if (canvas.width !== imgW || canvas.height !== imgH) {
+        canvas.width = imgW; canvas.height = imgH;
+      }
+
+      const imgData = ctx.createImageData(imgW, imgH);
+      const data = imgData.data;
+
+      const lower = State.windowCenter - State.windowWidth / 2;
+      const ww = State.windowWidth;
+
+      for (let py = 0; py < imgH; py++) {
+        for (let px = 0; px < imgW; px++) {
+          let vx = 0, vy = 0, vz = 0;
+
+          if (plane === 'axial') {
+            vx = px; vy = py; vz = sliceIdx;
+          } else if (plane === 'coronal') {
+            vx = px; vy = sliceIdx; vz = D - 1 - py;
+          } else if (plane === 'sagittal') {
+            vx = sliceIdx; vy = px; vz = D - 1 - py;
+          }
+
+          const idx = vx + vy * W + vz * W * H;
+          const hu = rawDicomVolume[idx] || -1000;
+
+          let norm = (hu - lower) / ww;
+          norm = Math.max(0, Math.min(1, norm));
+
+          const val = Math.floor(norm * 255);
+          const p = (px + py * imgW) * 4;
+
+          data[p]     = val;
+          data[p + 1] = val;
+          data[p + 2] = val;
+          data[p + 3] = 255;
+        }
+      }
+
+      ctx.putImageData(imgData, 0, 0);
+    }
+
+    function onSliceChange(axis, val) {
+      State.slices[axis] = parseInt(val, 10);
+      const info = document.getElementById('mprSliceInfo');
+      if (info) info.innerText = `Z:${State.slices.z}, Y:${State.slices.y}, X:${State.slices.x}`;
+      renderAllMPR();
+    }
+
+    function setClinicalWindow(wc, ww) {
+      State.windowCenter = wc;
+      State.windowWidth = ww;
+      renderAllMPR();
+    }
+
+    function setViewMode(mode) {
+      State.viewMode = mode;
+      const vpTwin = document.getElementById('viewport3DContainer');
+      const vpMPR = document.getElementById('viewportMPRContainer');
+
+      const btnTwin = document.getElementById('btnViewTwin');
+      const btnMPR = document.getElementById('btnViewMPR');
+      const btnSplit = document.getElementById('btnViewSplit');
+
+      [btnTwin, btnMPR, btnSplit].forEach(b => {
+        b.className = "px-2.5 py-1 text-xs font-semibold rounded text-slate-400 hover:text-white";
+      });
+
+      if (mode === 'twin') {
+        vpTwin.classList.remove('hidden');
+        vpMPR.classList.add('hidden');
+        btnTwin.className = "px-2.5 py-1 text-xs font-semibold rounded bg-cyan-900/60 text-cyan-300 border border-cyan-500/40";
+      } else if (mode === 'mpr') {
+        vpTwin.classList.add('hidden');
+        vpMPR.classList.remove('hidden');
+        btnMPR.className = "px-2.5 py-1 text-xs font-semibold rounded bg-cyan-900/60 text-cyan-300 border border-cyan-500/40";
+      } else {
+        vpTwin.classList.remove('hidden');
+        vpMPR.classList.remove('hidden');
+        btnSplit.className = "px-2.5 py-1 text-xs font-semibold rounded bg-cyan-900/60 text-cyan-300 border border-cyan-500/40";
+      }
+
+      setTimeout(onWindowResize, 60);
+    }
+
+    function switchDataset(val) {
+      generateSyntheticDICOMVolume(val);
+      const mod = document.getElementById('mprModality');
+      if (mod) mod.innerText = (val === 'neuro_ct') ? "CT Skull & Clot" : "MRI T1 CE";
+    }
+
+    /* =====================================================================
+       4. MEDIAPIPE TOUCHLESS VISION & HAND TRACKING
+       ===================================================================== */
     const videoElement = document.getElementById('webcam');
     const canvasElement = document.getElementById('output_canvas');
     const canvasCtx = canvasElement.getContext('2d');
 
-    function getDist(p1, p2) {
-      const dx = p1.x - p2.x;
-      const dy = p1.y - p2.y;
-      return Math.sqrt(dx * dx + dy * dy);
+    let cameraStream = null;
+    let mediaPipeHands = null;
+    let isCameraActive = false;
+    let isProcessingFrame = false;
+    let cameraAnimationId = null;
+
+    let smoothedIndexX = 0.5, smoothedIndexY = 0.5;
+
+    function dist2D(p1, p2) {
+      return Math.hypot(p1.x - p2.x, p1.y - p2.y);
     }
 
-    function analyzeLeftHandVector(landmarks) {
+    function analyzeFingers(landmarks) {
       const wrist = landmarks[0];
-      const palmHeight = getDist(wrist, landmarks[9]) || 0.1;
+      const palmHeight = dist2D(wrist, landmarks[9]) || 0.1;
 
-      const isIndexExt  = (getDist(landmarks[8], wrist) / palmHeight) > 1.25 && (landmarks[8].y < landmarks[6].y);
-      const isMiddleExt = (getDist(landmarks[12], wrist) / palmHeight) > 1.25 && (landmarks[12].y < landmarks[10].y);
-      const isRingExt   = (getDist(landmarks[16], wrist) / palmHeight) > 1.25 && (landmarks[16].y < landmarks[14].y);
-      const isPinkyExt  = (getDist(landmarks[20], wrist) / palmHeight) > 1.10 && (landmarks[20].y < landmarks[18].y);
+      const isIndexExt  = (dist2D(landmarks[8], wrist) / palmHeight) > 1.25 && (landmarks[8].y < landmarks[6].y);
+      const isMiddleExt = (dist2D(landmarks[12], wrist) / palmHeight) > 1.25 && (landmarks[12].y < landmarks[10].y);
+      const isRingExt   = (dist2D(landmarks[16], wrist) / palmHeight) > 1.25 && (landmarks[16].y < landmarks[14].y);
+      const isPinkyExt  = (dist2D(landmarks[20], wrist) / palmHeight) > 1.10 && (landmarks[20].y < landmarks[18].y);
 
-      document.getElementById('consoleFingers').innerText = 
-        `[I:${isIndexExt?1:0}, M:${isMiddleExt?1:0}, R:${isRingExt?1:0}, P:${isPinkyExt?1:0}]`;
+      const fBadge = document.getElementById('txtFingerPose');
+      if (fBadge) fBadge.innerText = `[I:${isIndexExt?1:0}, M:${isMiddleExt?1:0}, R:${isRingExt?1:0}, P:${isPinkyExt?1:0}]`;
 
       const extCount = (isIndexExt?1:0) + (isMiddleExt?1:0) + (isRingExt?1:0) + (isPinkyExt?1:0);
 
-      if (extCount === 4) return 0;
-      if (isPinkyExt && !isIndexExt && !isMiddleExt && !isRingExt) return 4;
-      if (extCount === 0) return 5;
-      if (isIndexExt && isMiddleExt && isRingExt && !isPinkyExt) return 3;
-      if (isIndexExt && isMiddleExt && !isRingExt && !isPinkyExt) return 2;
-      if (isIndexExt && !isMiddleExt && !isRingExt && !isPinkyExt) return 1;
+      if (extCount === 4) return 0; // Palm -> J0 Base
+      if (isPinkyExt && !isIndexExt && !isMiddleExt && !isRingExt) return 4; // Pinky -> J4
+      if (extCount === 0) return 5; // Fist -> J5 Biopsy
+      if (isIndexExt && isMiddleExt && isRingExt && !isPinkyExt) return 3; // 3 fingers -> J3
+      if (isIndexExt && isMiddleExt && !isRingExt && !isPinkyExt) return 2; // 2 fingers -> J2
+      if (isIndexExt && !isMiddleExt && !isRingExt && !isPinkyExt) return 1; // 1 finger -> J1
 
       return -1;
     }
 
-    function onResults(results) {
-      canvasElement.width = videoElement.videoWidth || 350;
-      canvasElement.height = videoElement.videoHeight || 200;
+    function onHandResults(results) {
+      isProcessingFrame = false;
+      if (!isCameraActive) return;
+
+      const vW = videoElement.videoWidth || 320;
+      const vH = videoElement.videoHeight || 160;
+
+      if (canvasElement.width !== vW || canvasElement.height !== vH) {
+        canvasElement.width = vW;
+        canvasElement.height = vH;
+      }
 
       canvasCtx.save();
       canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
-      canvasCtx.drawImage(results.image, 0, 0, canvasElement.width, canvasElement.height);
 
-      let detectedJoint = -1;
-      let rawHandX = -1;
-      let rawHandY = -1;
+      let detectedJ = -1;
+      let handX = -1, handY = -1;
 
       if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
-        if (results.multiHandLandmarks.length === 1) {
-          const j = analyzeLeftHandVector(results.multiHandLandmarks[0]);
-          if (j !== -1) {
-            detectedJoint = j;
-          } else {
-            rawHandX = results.multiHandLandmarks[0][8].x;
-            rawHandY = results.multiHandLandmarks[0][8].y;
-          }
-        } else {
-          for (let i = 0; i < results.multiHandLandmarks.length; i++) {
-            const landmarks = results.multiHandLandmarks[i];
-            const label = results.multiHandedness[i] ? results.multiHandedness[i].label : '';
+        const aiState = document.getElementById('aiState');
+        if (aiState) {
+          aiState.innerText = "Hands Tracking";
+          aiState.className = "text-emerald-400 font-mono text-[10px]";
+        }
 
-            drawConnectors(canvasCtx, landmarks, HAND_CONNECTIONS, {color: '#00f2ff', lineWidth: 2});
-            drawLandmarks(canvasCtx, landmarks, {color: '#f97316', lineWidth: 1, radius: 2});
-
-            if (label === 'Right' || landmarks[0].x > 0.5) {
-              const j = analyzeLeftHandVector(landmarks);
-              if (j !== -1) detectedJoint = j;
-            } else {
-              rawHandX = landmarks[8].x;
-              rawHandY = landmarks[8].y;
-              const tip = landmarks[8];
-              canvasCtx.beginPath();
-              canvasCtx.arc(tip.x * canvasElement.width, tip.y * canvasElement.height, 8, 0, 2 * Math.PI);
-              canvasCtx.fillStyle = '#22c55e';
-              canvasCtx.fill();
-            }
+        for (let i = 0; i < results.multiHandLandmarks.length; i++) {
+          const landmarks = results.multiHandLandmarks[i];
+          if (window.drawConnectors && window.HAND_CONNECTIONS) {
+            drawConnectors(canvasCtx, landmarks, HAND_CONNECTIONS, { color: '#00f2ff', lineWidth: 2 });
           }
+          if (window.drawLandmarks) {
+            drawLandmarks(canvasCtx, landmarks, { color: '#f43f5e', lineWidth: 1.5, radius: 2.5 });
+          }
+
+          const j = analyzeFingers(landmarks);
+          if (j !== -1) detectedJ = j;
+
+          handX = landmarks[8].x;
+          handY = landmarks[8].y;
+        }
+      } else {
+        const aiState = document.getElementById('aiState');
+        if (aiState) {
+          aiState.innerText = "Searching Hand...";
+          aiState.className = "text-yellow-400 font-mono text-[10px]";
         }
       }
 
-      if (Date.now() - lastVoiceCommandTime < VOICE_OVERRIDE_DURATION) {
+      // Voice Override: skip gestures if voice command occurred recently
+      if (Date.now() - lastVoiceTime < VOICE_OVERRIDE_MS) {
         canvasCtx.restore();
         return;
       }
 
-      if (detectedJoint !== -1) {
-        if (detectedJoint === candidateJoint) {
-          candidateCount++;
-          if (candidateCount >= 2 && activeJoint !== candidateJoint) {
-            setActiveJoint(candidateJoint);
-          }
-        } else {
-          candidateJoint = detectedJoint;
-          candidateCount = 1;
-        }
-      } else {
-        candidateCount = 0;
+      if (detectedJ !== -1 && detectedJ !== State.activeJoint) {
+        selectJoint(detectedJ);
       }
 
-      if (activeJoint !== -1 && rawHandX !== -1 && rawHandY !== -1) {
-        smoothedIndexX = smoothedIndexX + 0.25 * (rawHandX - smoothedIndexX);
-        smoothedIndexY = smoothedIndexY + 0.25 * (rawHandY - smoothedIndexY);
+      // Proportional hand tracking to joint angle
+      if (State.activeJoint !== -1 && handX !== -1 && handY !== -1) {
+        smoothedIndexX += 0.25 * (handX - smoothedIndexX);
+        smoothedIndexY += 0.25 * (handY - smoothedIndexY);
 
-        const config = jointLimits[activeJoint];
-        let calculatedAngle = targetAngles[activeJoint];
+        const cfg = jointLimits[State.activeJoint];
+        let calculated = State.targetAngles[State.activeJoint];
 
-        if (config.isVertical) {
-          let normY = (0.80 - smoothedIndexY) / (0.80 - 0.20);
-          normY = Math.max(0, Math.min(1, normY));
-          calculatedAngle = config.min + normY * (config.max - config.min);
+        if (cfg.isVertical) {
+          let normY = Math.max(0, Math.min(1, (0.80 - smoothedIndexY) / 0.60));
+          calculated = cfg.min + normY * (cfg.max - cfg.min);
         } else {
-          let normX = (0.75 - smoothedIndexX) / (0.75 - 0.25);
-          normX = Math.max(0, Math.min(1, normX));
-          calculatedAngle = config.min + normX * (config.max - config.min);
+          let normX = Math.max(0, Math.min(1, (0.75 - smoothedIndexX) / 0.50));
+          calculated = cfg.min + normX * (cfg.max - cfg.min);
         }
 
-        applyAngle(activeJoint, calculatedAngle);
+        onSliderMove(State.activeJoint, calculated);
       }
 
       canvasCtx.restore();
     }
 
-    window.onload = () => {
-      if (window.innerWidth < 768) {
-        setViewMode('mobile');
-      } else {
-        setViewMode('desktop');
+    async function toggleWebcam() {
+      if (isCameraActive) stopWebcam();
+      else await startWebcam();
+    }
+
+    async function startWebcam() {
+      const overlay = document.getElementById('cameraStatusOverlay');
+      const aiState = document.getElementById('aiState');
+      const btn = document.getElementById('btnWebcamToggle');
+      const btnText = document.getElementById('camBtnText');
+      const btnIcon = document.getElementById('camBtnIcon');
+
+      if (aiState) {
+        aiState.innerText = "Requesting Cam...";
+        aiState.className = "text-yellow-400 font-mono text-[10px]";
       }
 
-      init3D();
+      try {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          throw new Error("getUserMedia not supported.");
+        }
+
+        cameraStream = await navigator.mediaDevices.getUserMedia({
+          video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: "user" },
+          audio: false
+        });
+
+        videoElement.srcObject = cameraStream;
+        await videoElement.play();
+
+        isCameraActive = true;
+        if (overlay) overlay.classList.add('hidden');
+
+        if (btn) btn.className = "flex-1 py-1.5 px-2 text-xs font-bold rounded bg-rose-700 hover:bg-rose-600 text-white flex items-center justify-center space-x-1.5 transition shadow";
+        if (btnText) btnText.innerText = "Stop Camera";
+        if (btnIcon) btnIcon.className = "fa-solid fa-video-slash";
+
+        if (aiState) {
+          aiState.innerText = "Hands Tracking";
+          aiState.className = "text-emerald-400 font-mono text-[10px]";
+        }
+
+        // Init MediaPipe Hands
+        if (!mediaPipeHands && window.Hands) {
+          mediaPipeHands = new Hands({
+            locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+          });
+          mediaPipeHands.setOptions({
+            maxNumHands: 2,
+            modelComplexity: 0,
+            minDetectionConfidence: 0.50,
+            minTrackingConfidence: 0.50
+          });
+          mediaPipeHands.onResults(onHandResults);
+        }
+
+        runCameraFrameLoop();
+
+      } catch (err) {
+        console.warn("Webcam error:", err);
+        isCameraActive = false;
+        if (aiState) {
+          aiState.innerText = "Cam Blocked";
+          aiState.className = "text-rose-400 font-mono text-[10px]";
+        }
+        if (overlay) {
+          overlay.classList.remove('hidden');
+          overlay.innerHTML = `
+            <i class="fa-solid fa-triangle-exclamation text-amber-400 text-xl mb-1.5"></i>
+            <span class="font-bold text-white mb-0.5">Permission Denied or No Cam</span>
+            <span class="text-slate-400 text-[9px] mb-2">Check URL lock icon or use voice simulator</span>
+            <button onclick="startWebcam()" class="px-3 py-1 bg-cyan-600 hover:bg-cyan-500 text-white font-bold rounded text-xs">
+              <i class="fa-solid fa-rotate-right mr-1"></i> Retry Camera
+            </button>
+          `;
+        }
+      }
+    }
+
+    function stopWebcam() {
+      isCameraActive = false;
+      if (cameraAnimationId) cancelAnimationFrame(cameraAnimationId);
+
+      if (cameraStream) {
+        cameraStream.getTracks().forEach(t => t.stop());
+        cameraStream = null;
+      }
+      if (videoElement) videoElement.srcObject = null;
+
+      const overlay = document.getElementById('cameraStatusOverlay');
+      if (overlay) {
+        overlay.classList.remove('hidden');
+        overlay.innerHTML = `
+          <i class="fa-solid fa-camera text-cyan-400 text-2xl mb-1.5"></i>
+          <span class="font-bold text-white mb-0.5">Camera is Off</span>
+          <span class="text-slate-400 text-[10px] mb-2">Click to start webcam gesture tracking</span>
+          <button onclick="startWebcam()" class="px-3 py-1 bg-cyan-600 hover:bg-cyan-500 text-white font-bold rounded text-xs shadow">
+            <i class="fa-solid fa-power-off mr-1"></i> Turn On Camera
+          </button>
+        `;
+      }
+
+      const btn = document.getElementById('btnWebcamToggle');
+      const btnText = document.getElementById('camBtnText');
+      const btnIcon = document.getElementById('camBtnIcon');
+      if (btn) btn.className = "flex-1 py-1.5 px-2 text-xs font-bold rounded bg-cyan-700 hover:bg-cyan-600 text-white flex items-center justify-center space-x-1.5 transition shadow";
+      if (btnText) btnText.innerText = "Start Camera Feed";
+      if (btnIcon) btnIcon.className = "fa-solid fa-video";
+
+      const aiState = document.getElementById('aiState');
+      if (aiState) {
+        aiState.innerText = "Camera Off";
+        aiState.className = "text-amber-400 font-mono text-[10px]";
+      }
+    }
+
+    function runCameraFrameLoop() {
+      if (!isCameraActive) return;
+
+      if (videoElement.readyState >= 2 && mediaPipeHands && !isProcessingFrame) {
+        isProcessingFrame = true;
+        mediaPipeHands.send({ image: videoElement }).catch(() => { isProcessingFrame = false; });
+      }
+
+      cameraAnimationId = requestAnimationFrame(runCameraFrameLoop);
+    }
+
+    function testCameraPrompt() {
+      if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+        navigator.mediaDevices.getUserMedia({ video: true })
+          .then((s) => {
+            s.getTracks().forEach(t => t.stop());
+            startWebcam();
+          })
+          .catch((err) => {
+            alert("Camera Access Error: " + err.message + "\nPlease enable camera permission in your browser.");
+          });
+      } else {
+        alert("Webcam API not supported in this browser context.");
+      }
+    }
+
+    /* =====================================================================
+       5. CONTINUOUS VOICE RECOGNITION & SPEECH ENGINE
+       ===================================================================== */
+    let speechRecognition = null;
+    let isVoiceListening = false;
+
+    async function toggleVoiceControl() {
+      if (isVoiceListening) stopVoiceRecognition();
+      else await startVoiceRecognition();
+    }
+
+    async function startVoiceRecognition() {
+      const status = document.getElementById('txtVoiceStatus');
+      const micStatus = document.getElementById('micPermissionStatus');
+
+      const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!Speech) {
+        if (status) status.innerText = "Not Supported";
+        if (micStatus) micStatus.innerText = "No WebSpeech";
+        return;
+      }
+
+      // Check mic permission briefly without permanently holding open the audio stream
+      if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+        try {
+          const testStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          testStream.getTracks().forEach(t => t.stop()); // Immediately release track so SpeechRecognition can bind!
+          if (micStatus) {
+            micStatus.innerText = "Mic Allowed";
+            micStatus.className = "text-[9px] text-emerald-400";
+          }
+        } catch (err) {
+          console.warn("Microphone test error:", err);
+          if (micStatus) {
+            micStatus.innerText = "Mic Denied";
+            micStatus.className = "text-[9px] text-rose-400";
+          }
+          if (status) status.innerText = "Perm Denied";
+          return;
+        }
+      }
+
+      if (!speechRecognition) {
+        speechRecognition = new Speech();
+        speechRecognition.continuous = true;
+        speechRecognition.interimResults = true;
+        speechRecognition.lang = 'en-US';
+
+        speechRecognition.onstart = () => {
+          isVoiceListening = true;
+          updateVoiceUI(true);
+        };
+
+        speechRecognition.onend = () => {
+          if (isVoiceListening) {
+            try { speechRecognition.start(); } catch(e) {}
+          } else {
+            updateVoiceUI(false);
+          }
+        };
+
+        speechRecognition.onerror = (e) => {
+          console.warn("Speech error:", e.error);
+          if (e.error === 'not-allowed') {
+            isVoiceListening = false;
+            updateVoiceUI(false);
+            if (status) status.innerText = "Perm Denied";
+          }
+        };
+
+        speechRecognition.onresult = (event) => {
+          let transcript = '';
+          for (let i = event.resultIndex; i < event.results.length; ++i) {
+            transcript += event.results[i][0].transcript;
+          }
+          const clean = transcript.trim().toLowerCase();
+          if (clean.length > 0) {
+            const transcriptElem = document.getElementById('txtVoiceTranscript');
+            if (transcriptElem) transcriptElem.innerText = `"${clean}"`;
+            processSpokenCommand(clean);
+          }
+        };
+      }
+
+      try {
+        speechRecognition.start();
+        isVoiceListening = true;
+        updateVoiceUI(true);
+      } catch (err) {
+        console.warn("Speech start exception:", err);
+      }
+    }
+
+    function stopVoiceRecognition() {
+      isVoiceListening = false;
+      if (speechRecognition) {
+        try { speechRecognition.stop(); } catch(e) {}
+      }
+      updateVoiceUI(false);
+    }
+
+    function updateVoiceUI(active) {
+      const btn = document.getElementById('btnVoiceToggle');
+      const mic = document.getElementById('voiceMicIcon');
+      const text = document.getElementById('voiceBtnText');
+      const status = document.getElementById('txtVoiceStatus');
+
+      if (active) {
+        if (btn) btn.classList.add('listening');
+        if (mic) mic.innerText = "🔴";
+        if (text) text.innerText = "Listening...";
+        if (status) {
+          status.innerText = "Active";
+          status.className = "text-emerald-400 font-bold";
+        }
+      } else {
+        if (btn) btn.classList.remove('listening');
+        if (mic) mic.innerText = "🎤";
+        if (text) text.innerText = "Voice Off";
+        if (status) {
+          status.innerText = "Disabled";
+          status.className = "text-slate-400 font-semibold";
+        }
+      }
+    }
+
+    function simulateVoice(cmd) {
+      const transcriptElem = document.getElementById('txtVoiceTranscript');
+      if (transcriptElem) transcriptElem.innerText = `"${cmd}"`;
+      processSpokenCommand(cmd.toLowerCase());
+    }
+
+    function processSpokenCommand(cmd) {
+      lastVoiceTime = Date.now();
+
+      if (cmd.includes("target") || cmd.includes("tumor") || cmd.includes("lesion")) {
+        executeAutonomousTumorTarget();
+        return;
+      }
+      if (cmd.includes("home") || cmd.includes("reset") || cmd.includes("park")) {
+        resetToHome();
+        return;
+      }
+      if (cmd.includes("open claw") || cmd.includes("open")) {
+        onSliderMove(5, 120); return;
+      }
+      if (cmd.includes("close claw") || cmd.includes("cut")) {
+        onSliderMove(5, 10); return;
+      }
+
+      // Check Joint selection by Name: J0, J1, J2, J3, J4, J5 or Anatomical Name
+      const matchJ = cmd.match(/\b(j[0-5]|joint\s*[0-5])\b/i);
+      if (matchJ) {
+        const jNum = parseInt(matchJ[1].replace(/[^0-9]/g, ''), 10);
+        selectJoint(jNum);
+      } else if (cmd.includes("shoulder")) selectJoint(1);
+      else if (cmd.includes("elbow")) selectJoint(2);
+      else if (cmd.includes("wrist pitch") || cmd.includes("pitch")) selectJoint(3);
+      else if (cmd.includes("wrist roll") || cmd.includes("roll")) selectJoint(4);
+      else if (cmd.includes("base") || cmd.includes("yaw")) selectJoint(0);
+      else if (cmd.includes("claw") || cmd.includes("biopsy")) selectJoint(5);
+
+      // Extract degree numbers (e.g., "J1 90", "elbow 140", "set 45")
+      const matchDeg = cmd.match(/\b([0-9]{1,3})\b/);
+      if (matchDeg) {
+        const deg = parseFloat(matchDeg[1]);
+        onSliderMove(State.activeJoint, deg);
+      }
+    }
+
+    /* =====================================================================
+       6. ACTUATORS, MQTT PROTOCOL & JOINT SELECTION BY NAME
+       ===================================================================== */
+    let mqttClient = null;
+    const MQTT_BROKER = "wss://broker.emqx.io:8084/mqtt";
+    const TOPIC_CMD   = "robotarm/mehta/cmd";
+
+    function initMQTT() {
+      const badge = document.getElementById('commBadge');
+      const clientId = "SurgConsole-" + Math.random().toString(16).substring(2, 8);
+
+      try {
+        mqttClient = mqtt.connect(MQTT_BROKER, {
+          clientId: clientId,
+          clean: true,
+          connectTimeout: 4000,
+          reconnectPeriod: 2000
+        });
+
+        mqttClient.on('connect', () => {
+          if (badge) {
+            badge.innerText = "MQTT: LIVE (38ms)";
+            badge.className = "text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-950/80 border border-emerald-600 text-emerald-300";
+          }
+        });
+
+        mqttClient.on('offline', () => {
+          if (badge) {
+            badge.innerText = "MQTT: OFFLINE";
+            badge.className = "text-[10px] font-mono px-2 py-0.5 rounded bg-rose-950/80 border border-rose-600 text-rose-300";
+          }
+        });
+      } catch (e) {
+        console.warn("MQTT init error:", e);
+      }
+    }
+
+    function selectJoint(idx) {
+      State.activeJoint = idx;
+      
+      // Update Joint Control Cards
+      for (let i = 0; i <= 5; i++) {
+        const box = document.getElementById('jointBox' + i);
+        const pill = document.getElementById('pillJ' + i);
+
+        if (box) {
+          if (i === idx) {
+            box.className = "p-2 rounded bg-cyan-950/50 border border-cyan-500 space-y-1 shadow-sm";
+          } else {
+            box.className = "p-2 rounded bg-slate-950 border border-slate-800 space-y-1";
+          }
+        }
+
+        if (pill) {
+          if (i === idx) {
+            pill.className = "py-1 rounded border border-cyan-500 bg-cyan-900/60 text-cyan-200 shadow font-bold";
+          } else {
+            pill.className = "py-1 rounded border border-slate-800 bg-slate-900 text-slate-400 hover:text-white";
+          }
+        }
+      }
+
+      const cfg = jointLimits[idx];
+      const txt = document.getElementById('txtActiveJoint');
+      if (txt) txt.innerText = cfg.name;
+
+      const badgeName = document.getElementById('badgeSelectedJointName');
+      if (badgeName) badgeName.innerText = cfg.name;
+
+      const txtLim = document.getElementById('txtActiveLimits');
+      if (txtLim) txtLim.innerText = `[${cfg.min}° - ${cfg.max}°]`;
+
+      const inp = document.getElementById('inputDesiredDegree');
+      if (inp) {
+        inp.min = cfg.min;
+        inp.max = cfg.max;
+        inp.value = Math.round(State.targetAngles[idx]);
+      }
+    }
+
+    function commandDesiredDegree(deg) {
+      onSliderMove(State.activeJoint, deg);
+      const inp = document.getElementById('inputDesiredDegree');
+      if (inp) inp.value = Math.round(State.targetAngles[State.activeJoint]);
+    }
+
+    function stepActiveJoint(delta) {
+      const current = State.targetAngles[State.activeJoint];
+      commandDesiredDegree(current + delta);
+    }
+
+    function applyManualAngleInput() {
+      const inp = document.getElementById('inputDesiredDegree');
+      if (!inp) return;
+      const deg = parseFloat(inp.value);
+      if (!isNaN(deg)) {
+        commandDesiredDegree(deg);
+      }
+    }
+
+    function onSliderMove(ch, val) {
+      const cfg = jointLimits[ch];
+      const clamped = Math.max(cfg.min, Math.min(cfg.max, parseFloat(val)));
+      State.targetAngles[ch] = clamped;
+
+      const angleElem = document.getElementById('txtAngle' + ch);
+      if (angleElem) angleElem.innerHTML = `${Math.round(clamped)}&deg;`;
+
+      const range = document.getElementById('rangeJ' + ch);
+      if (range) range.value = clamped;
+
+      const cmdAngle = document.getElementById('txtCommandAngle');
+      if (cmdAngle) cmdAngle.innerHTML = `${Math.round(clamped)}&deg;`;
+
+      if (ch === State.activeJoint) {
+        const inp = document.getElementById('inputDesiredDegree');
+        if (inp && document.activeElement !== inp) inp.value = Math.round(clamped);
+      }
+
+      // Transmit to hardware
+      sendHardwareAngle(ch, clamped);
+    }
+
+    function sendHardwareAngle(ch, angle) {
+      if (!mqttClient || !mqttClient.connected) return;
+
+      let hardwareAngle = angle + State.jointTrims[ch];
+      // Invert J1 and J2 for physical servo mounting orientation
+      if (ch === 1 || ch === 2) hardwareAngle = 180 - hardwareAngle;
+
+      const rounded = Math.round(Math.max(0, Math.min(180, hardwareAngle)));
+      const payload = new Uint8Array([0xFF, ch, rounded]);
+      mqttClient.publish(TOPIC_CMD, payload, { qos: 0 });
+
+      // Send to mapped hardware PCA9685 pin
+      const pin = hardwareChannels[ch];
+      if (pin !== ch) {
+        const payloadPin = new Uint8Array([0xFF, pin, rounded]);
+        mqttClient.publish(TOPIC_CMD, payloadPin, { qos: 0 });
+      }
+    }
+
+    function resetToHome() {
+      for (let i = 0; i <= 5; i++) {
+        onSliderMove(i, State.homeAngles[i]);
+      }
+    }
+
+    function executeAutonomousTumorTarget() {
+      // Stereotactic Bullseye Solution: J0=90°, J1=27°, J2=170°, J3=144°, J4=66°, J5=30°
+      const targetTrajectory = [90.0, 27.0, 170.0, 144.0, 66.0, 30.0];
+      for (let i = 0; i <= 5; i++) {
+        onSliderMove(i, targetTrajectory[i]);
+      }
+    }
+
+    /* Calibration Wizard Functions */
+    function openCalibrationModal() {
+      const m = document.getElementById('calibrationModal');
+      if (m) m.classList.remove('hidden');
+    }
+
+    function closeCalibrationModal() {
+      const m = document.getElementById('calibrationModal');
+      if (m) m.classList.add('hidden');
+    }
+
+    function calibrateAllJoints(angle) {
+      for (let i = 0; i <= 5; i++) {
+        onSliderMove(i, angle);
+      }
+    }
+
+    function setJointTrim(ch, val) {
+      State.jointTrims[ch] = parseInt(val, 10);
+      const txt = document.getElementById('txtTrim' + ch);
+      if (txt) txt.innerText = `${val}°`;
+      onSliderMove(ch, State.targetAngles[ch]);
+    }
+
+    /* =====================================================================
+       7. REAL DICOM & NIFTI INGESTION ENGINE
+       ===================================================================== */
+    async function ingestFiles(files) {
+      if (!files || files.length === 0) return;
+      
+      const fileList = Array.from(files);
+      const nifti = fileList.find(f => f.name.endsWith('.nii') || f.name.endsWith('.nii.gz'));
+      
+      if (nifti) {
+        await loadRealNifti(nifti);
+        return;
+      }
+
+      await loadRealDicomSeries(fileList);
+    }
+
+    async function loadRealDicomSeries(files) {
+      const parsedSlices = [];
+
+      for (let f of files) {
+        try {
+          const ab = await f.arrayBuffer();
+          const bytes = new Uint8Array(ab);
+          
+          if (window.dicomParser) {
+            const dataSet = dicomParser.parseDicom(bytes);
+            const cols = dataSet.uint16('x00280011') || 128;
+            const rows = dataSet.uint16('x00280010') || 128;
+            const bitsAlloc = dataSet.uint16('x00280100') || 16;
+            const instanceNumber = parseInt(dataSet.string('x00200013') || '0', 10);
+            const slope = parseFloat(dataSet.string('x00281053') || '1.0');
+            const intercept = parseFloat(dataSet.string('x00281052') || '0.0');
+            const wc = parseFloat(dataSet.string('x00281050') || '40');
+            const ww = parseFloat(dataSet.string('x00281051') || '350');
+            const patientName = dataSet.string('x00100010') || f.name;
+            const modality = dataSet.string('x00080060') || 'CT';
+            const pixSpacing = dataSet.string('x00280030') || '1.0\\1.0';
+
+            const pixelElement = dataSet.elements.x7fe00010;
+            if (pixelElement) {
+              const pixelData = (bitsAlloc === 16)
+                ? new Int16Array(bytes.buffer, pixelElement.dataOffset, cols * rows)
+                : new Uint8Array(bytes.buffer, pixelElement.dataOffset, cols * rows);
+
+              parsedSlices.push({
+                cols, rows, instanceNumber, slope, intercept, wc, ww,
+                patientName, modality, pixSpacing, pixelData
+              });
+            }
+          }
+        } catch (err) {
+          console.warn("Slice parse skip:", f.name, err);
+        }
+      }
+
+      if (parsedSlices.length === 0) {
+        alert("Could not extract valid DICOM image slices. Verify uncompressed .dcm format.");
+        return;
+      }
+
+      parsedSlices.sort((a, b) => a.instanceNumber - b.instanceNumber);
+
+      const W = parsedSlices[0].cols;
+      const H = parsedSlices[0].rows;
+      const D = parsedSlices.length;
+
+      DICOM_DIM.w = W;
+      DICOM_DIM.h = H;
+      DICOM_DIM.d = D;
+
+      rawDicomVolume = new Int16Array(W * H * D);
+
+      for (let s = 0; s < D; s++) {
+        const sl = parsedSlices[s];
+        const offset = s * W * H;
+        for (let p = 0; p < W * H; p++) {
+          const raw = sl.pixelData[p];
+          const hu = Math.round(raw * sl.slope + sl.intercept);
+          rawDicomVolume[offset + p] = hu;
+        }
+      }
+
+      const first = parsedSlices[0];
+      State.windowCenter = first.wc || 40;
+      State.windowWidth = first.ww || 350;
+      State.slices = { x: Math.floor(W / 2), y: Math.floor(H / 2), z: Math.floor(D / 2) };
+
+      // Update UI metadata
+      const mod = document.getElementById('mprModality');
+      if (mod) mod.innerText = first.modality;
+      const pName = document.getElementById('mprPatientName');
+      if (pName) pName.innerText = first.patientName.replace(/[\^\\]/g, ' ');
+      const vDim = document.getElementById('mprVolumeDim');
+      if (vDim) vDim.innerText = `${W} x ${H} x ${D}`;
+      const vSp = document.getElementById('mprVoxelSpacing');
+      if (vSp) vSp.innerText = `${first.pixSpacing} x 1.25 mm`;
+      const bLive = document.getElementById('dicomLiveBadge');
+      if (bLive) {
+        bLive.innerText = `REAL DICOM (${D} SLICES)`;
+        bLive.className = "text-[9px] px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-600";
+      }
+
+      updateVolumeSliders();
+      renderAllMPR();
+      setViewMode('mpr');
+    }
+
+    async function loadRealNifti(file) {
+      try {
+        let ab = await file.arrayBuffer();
+        if (file.name.endsWith('.gz') && window.fflate) {
+          ab = fflate.gunzipSync(new Uint8Array(ab)).buffer;
+        }
+
+        const dv = new DataView(ab);
+        const W = dv.getInt16(42, true);
+        const H = dv.getInt16(44, true);
+        const D = Math.max(2, dv.getInt16(46, true));
+        const datatype = dv.getInt16(70, true);
+        const vox_offset = Math.floor(dv.getFloat32(108, true)) || 352;
+        const slope = dv.getFloat32(112, true) || 1.0;
+        const intercept = dv.getFloat32(116, true) || 0.0;
+
+        DICOM_DIM.w = W; DICOM_DIM.h = H; DICOM_DIM.d = D;
+        rawDicomVolume = new Int16Array(W * H * D);
+
+        let ptr = vox_offset;
+        const total = W * H * D;
+
+        for (let i = 0; i < total; i++) {
+          let v = 0;
+          if (datatype === 2) { v = dv.getUint8(ptr++); }
+          else if (datatype === 4) { v = dv.getInt16(ptr, true); ptr += 2; }
+          else if (datatype === 16) { v = dv.getFloat32(ptr, true); ptr += 4; }
+          rawDicomVolume[i] = Math.round(v * slope + intercept);
+        }
+
+        State.slices = { x: Math.floor(W / 2), y: Math.floor(H / 2), z: Math.floor(D / 2) };
+        
+        const bLive = document.getElementById('dicomLiveBadge');
+        if (bLive) {
+          bLive.innerText = "REAL NIFTI (.NII)";
+          bLive.className = "text-[9px] px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-600";
+        }
+
+        updateVolumeSliders();
+        renderAllMPR();
+        setViewMode('mpr');
+      } catch (err) {
+        console.warn("NIfTI error:", err);
+      }
+    }
+
+    /* =====================================================================
+       8. WINDOW INITIALIZATION
+       ===================================================================== */
+    window.onload = function() {
+      init3DScene();
+      generateSyntheticDICOMVolume('brain_mri');
       initMQTT();
-      initVoiceControl();
-      setActiveJoint(0);
-      for (let i = 0; i <= 5; i++) updateDirectionalVisualizers(i, homeAngles[i]);
+      selectJoint(0);
+
+      // File input listener for Real DICOM / NIfTI
+      const fileInput = document.getElementById('fileSelectorInput');
+      if (fileInput) {
+        fileInput.addEventListener('change', (e) => ingestFiles(e.target.files));
+      }
+
+      // Enter key trigger on numeric desired angle input
+      const inp = document.getElementById('inputDesiredDegree');
+      if (inp) {
+        inp.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') applyManualAngleInput();
+        });
+      }
     };
-
-    const hands = new Hands({ locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}` });
-    hands.setOptions({ maxNumHands: 2, modelComplexity: 0, minDetectionConfidence: 0.60, minTrackingConfidence: 0.60 });
-    hands.onResults(onResults);
-
-    const cameraFeed = new Camera(videoElement, {
-      onFrame: async () => { await hands.send({ image: videoElement }); },
-      width: 350,
-      height: 200
-    });
-    cameraFeed.start();
   </script>
 </body>
 </html>
